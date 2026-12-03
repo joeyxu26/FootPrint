@@ -20,7 +20,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
    A few things belong to the phone itself (its settings, last position, the downloaded local map). */
 const DEVICE_KEYS = new Set(['session', 'settings', 'lastHere', 'hood', 'cityName']);
 const PERSONAL_KEYS = ['plan2', 'route', 'saved', 'last', 'recentShapes', 'pool', 'log', 'badges', 'social', 'scores', 'active', 'notified', 'seen'];
-const APP_VERSION = 'v7';
+const APP_VERSION = 'v8';
 const SESSION = (() => {
   try {
     const s = JSON.parse(localStorage.getItem('sw.session'));
@@ -1902,6 +1902,12 @@ views.login = () => {
     const btn = $('#authGo'); btn.disabled = true; btn.textContent = mode === 'signin' ? 'Signing in…' : 'Creating…'; err('');
     try {
       const r = mode === 'signin' ? await API.login(u, p) : await API.register(u, p, cleanName($('#dname2') && $('#dname2').value) || u);
+      if (r.migrateFrom) { // copy this person's walks from their phone account into their server account
+        try {
+          const from = 'sw.u.' + r.migrateFrom + '.', to = 'sw.u.' + r.user.id + '.';
+          for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(from) && localStorage.getItem(to + k.slice(from.length)) == null) localStorage.setItem(to + k.slice(from.length), localStorage.getItem(k)); }
+        } catch {}
+      }
       saveSession(r.user, r.token, r.local);
       location.hash = 'home'; location.reload(); // loads this person's own space on the phone
     } catch (ex) {
@@ -1911,7 +1917,8 @@ views.login = () => {
   });
   API.probe().then((st) => {
     const w = $('#whereKept'); if (!w || current !== 'login') return;
-    w.textContent = st === 'yes' ? 'Accounts are kept on the Shape Walk server (shapewalk.db), so you can sign in on any phone.'
+    w.textContent = st === 'yes' ? 'Accounts are kept on the Shape Walk server, so you can sign in on any phone and the community is on.'
+      : st === 'unconfigured' ? 'The account server is here but its database isn\'t connected yet (Vercel: Storage → Upstash for Redis, see DEPLOY.md). Until then, accounts are kept on this phone.'
       : 'Accounts are kept in the app\'s own database on this phone. Passwords are stored only as scrambled hashes.';
   });
 };
@@ -2005,11 +2012,12 @@ views.community = () => {
   if (!cloudOn()) {
     app.innerHTML = `<div class="screen roomy">${head}
       <div class="card acct"><b>${esc(S.account.name || S.account.username)}</b><span class="small">@${esc(S.account.username)} · account kept on this phone</span></div>
-      <div class="note">${I.info}<span>Seeing other walkers needs Shape Walk to run together with its server (server.py, see DEPLOY.md). Your own walks, calendar and treasures work fully without it.</span></div>
+      <div class="note">${I.info}<span id="commWhy">Seeing other walkers needs Shape Walk's account server (on Vercel: connect Upstash for Redis, see DEPLOY.md). Your own walks, calendar and treasures work fully without it.</span></div>
       <details class="danger"><summary>Delete my account</summary>
         <p class="small">Removes your account and all its walks, scores and calendar from this phone.</p>
         <div class="row"><input id="delPw" class="input" type="password" autocomplete="current-password" placeholder="Your password" style="min-height:44px;font-size:15px"><button type="button" class="mini" data-act="delLocal" style="border-color:#B93A0A;color:#B93A0A">Delete</button></div>
       </details></div>`;
+    API.probe().then((st) => { const w = $('#commWhy'); if (w && st === 'yes') w.innerHTML = 'The account server is live now. <b>Log out and sign in again</b> with the same username and password: your account and walks move to the server and the community switches on.'; });
     ACT.delLocal = async () => {
       const pw = $('#delPw').value; if (!pw) { toast('Type your password to confirm.'); return; }
       try { await API.local.remove(S.account.username, pw); signOutLocal(); toast('Account deleted.'); setTimeout(() => { location.hash = 'home'; location.reload(); }, 900); }
@@ -2274,9 +2282,13 @@ window.addEventListener('error', (e) => { console.error(e.error || e.message); }
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {}));
   // When a new version takes over, reload once so its files are used (never in the middle of a walk).
+  // Only for updates: on a first visit there was no old version, so nothing needs reloading.
   let reloaded = false;
+  const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloaded || (W && !W.done && !W.sim)) return;
+    if (!hadController || reloaded || (W && !W.done && !W.sim)) return;
+    const typing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.value;
+    if (typing) return; // don't throw away what someone is typing; the new version loads next time
     reloaded = true; location.reload();
   });
 }

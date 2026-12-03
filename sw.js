@@ -1,6 +1,6 @@
 /* Shape Walk service worker: keeps the app and its fonts on the phone so a planned walk opens without signal.
    App files come from the network whenever there's signal, so updates show at once. Bump VERSION when you change a file. */
-const VERSION = 'shapewalk-v7';
+const VERSION = 'shapewalk-v8';
 const FONTS = 'shapewalk-libs';
 const SHELL = [
   './',

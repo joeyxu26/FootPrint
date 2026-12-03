@@ -1,0 +1,4 @@
+server.py
+shapewalk.db
+shapewalk.db-wal
+shapewalk.db-shm

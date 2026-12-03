@@ -1,12 +1,34 @@
 # Putting Shape Walk online
 
-Shape Walk is now one small Python program (`server.py`) that serves the app **and** keeps accounts in `shapewalk.db`. It needs a host that:
+## Vercel (from a GitHub repository)
+
+Vercel serves the app as it is. Sign-in and the community run in `api/index.js`, a Vercel Function. Vercel Functions can't keep a file such as `shapewalk.db`, so accounts are kept in a free **Upstash Redis** database that you connect in the Vercel dashboard. It takes about 3 minutes:
+
+1. Put all the files at the **top level** of the repository: `index.html`, the `api/` folder, `vercel.json` and the rest, not inside an extra folder. (If they are in a folder, set **Settings → General → Root Directory** to that folder.)
+2. In Vercel, open the project → **Storage** tab → **Create Database** → **Upstash** → **Upstash for Redis** → choose the free plan and a region near you → **Create**.
+3. **Connect** it to this project, for all environments (Production, Preview, Development). This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` / `_TOKEN`) under **Settings → Environment Variables**. The function reads either pair.
+4. **Deployments** → the latest one → **⋯ → Redeploy**. Environment variables only reach a deployment made after they were added.
+5. Open the site. Under the Sign in button it should say *"Accounts are kept on the Shape Walk server, so you can sign in on any phone and the community is on."*
+
+What the sign-in screen tells you:
+
+| Message under the Sign in button | Meaning |
+|---|---|
+| …kept on the Shape Walk server… | Everything is live: accounts, sync between phones, community |
+| …database isn't connected yet… | The function runs, but steps 2–4 aren't done (or the redeploy is missing) |
+| …kept in the app's own database on this phone… | The function isn't deployed: the `api/` folder or `vercel.json` is missing, or the Root Directory is wrong |
+
+**Accounts made before the database was connected** were kept on that phone. Log out, then sign in with the same username and password: the account and its walks move to the server, and the community switches on.
+
+**Check the function directly:** open `https://YOUR-SITE.vercel.app/api/me`. `{"error":"Please sign in again."}` means it's live. `{"error":"storage-missing"}` means step 2–4. A Vercel 404 page means the function isn't deployed.
+
+## Your own server instead of Vercel
+
+`server.py` is the same account server for any host that runs Python and keeps files. It stores everything in `shapewalk.db`. It needs a host that:
 
 1. runs Python 3.9 or later,
 2. keeps files between restarts (so `shapewalk.db` isn't wiped), and
 3. gives you an **https://** address (phones only allow GPS and "Add to Home Screen" over HTTPS).
-
-Static-only hosts (Netlify Drop, GitHub Pages, Cloudflare Pages) can't run `server.py`. On those, the app still works, but only in **Use on this phone only** mode, without accounts or the community.
 
 ## Option A: PythonAnywhere (free, about 10 minutes)
 
@@ -49,4 +71,4 @@ These work too. Start command: `python3 server.py` (they set `PORT` for you). At
 
 ## After changing a file
 
-Change `VERSION` at the top of `sw.js` (for example `shapewalk-v7`), so phones fetch the new files.
+Change `VERSION` at the top of `sw.js` (for example `shapewalk-v9`) and `APP_VERSION` in `app.js`, so phones fetch the new files.

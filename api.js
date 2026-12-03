@@ -33,7 +33,8 @@
   let probed = null;
   /** Is server.py behind this address? 'yes' | 'no' | 'offline' (remembered for this page load) */
   function probe() {
-    if (!probed) probed = call('GET', '/api/me', undefined, 6000).then(() => 'yes', (e) => (e.status === 401 ? 'yes' : e.status === 0 ? 'offline' : 'no'));
+    if (!probed) probed = call('GET', '/api/me', undefined, 6000).then(() => 'yes', (e) =>
+      (e.status === 401 ? 'yes' : e.status === 503 && e.message === 'storage-missing' ? 'unconfigured' : e.status === 0 ? 'offline' : 'no'));
     return probed;
   }
 
@@ -111,7 +112,15 @@
     async login(username, password) {
       if ((await probe()) === 'yes') {
         try { const r = await call('POST', '/api/login', { username, password }); return { ...r, local: false }; }
-        catch (e) { if (e.status !== 401) throw e; try { return await local.login(username, password); } catch { throw e; } }
+        catch (e) {
+          if (e.status !== 401) throw e;
+          // An account made on this phone before the server was connected: move it onto the server.
+          let l; try { l = await local.login(username, password); } catch { throw e; }
+          try {
+            const r = await call('POST', '/api/register', { username, password, name: l.user.name });
+            return { ...r, local: false, migrateFrom: l.user.id };
+          } catch (e2) { return l; } // username already taken on the server: keep using the phone account
+        }
       }
       return local.login(username, password);
     },

@@ -8,7 +8,8 @@ Download a **local map** (a 10 × 10 km square) and Shape Walk hides **treasure 
 
 | File | What it does |
 |---|---|
-| `server.py` | The account server. Serves the app and keeps every registration in `shapewalk.db`. Python standard library only, nothing to install. |
+| `api/index.js`, `vercel.json` | The account server on Vercel (a Vercel Function, with accounts in Upstash Redis). |
+| `server.py` | The account server for your own Python host. Serves the app and keeps every registration in `shapewalk.db`. Python standard library only, nothing to install. |
 | `shapewalk.db` | The database (SQLite). Starts empty, and fills in as people register. |
 | `api.js` | The app's side of sign-in and sync. |
 | `index.html` | App shell. Loads MapLibre GL 4.7.1 from unpkg. |
@@ -34,7 +35,7 @@ Then open http://localhost:8000. To use it on a phone, put it online with HTTPS 
 - **Sign in or Create account** is the first screen. Each person signs in to their own map screen, walks, calendar, scores and milestones.
 - **Where accounts live:**
   - **Any host (Netlify, GitHub Pages…):** registrations are kept in the app's own database on the phone (IndexedDB `shapewalk-accounts`). Several people can each have an account on one phone, and nothing extra needs setting up.
-  - **Hosted with `server.py`:** accounts are kept in `shapewalk.db` on the server instead. You can then sign in on any phone and get your data back, and the Community works.
+  - **On Vercel with Upstash Redis connected** (`api/index.js`, see DEPLOY.md), **or hosted with `server.py`** (`shapewalk.db`): accounts are kept on the server instead. You can then sign in on any phone and get your data back, and the Community works.
 - The sign-in screen says which one is in use.
 - Passwords are stored only as salted PBKDF2 hashes. After 10 wrong passwords, a username is locked for 10 minutes.
 - **Delete my account** (in Community) asks for the password and removes the account and its data.
