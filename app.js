@@ -16,11 +16,31 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const aOrAn = (w) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/* Storage on the phone. Each account gets its own space, so two people can share one phone.
+   A few things belong to the phone itself (its settings, last position, the downloaded local map). */
+const DEVICE_KEYS = new Set(['session', 'settings', 'lastHere', 'hood', 'cityName']);
+const PERSONAL_KEYS = ['plan2', 'route', 'saved', 'last', 'recentShapes', 'pool', 'log', 'badges', 'social', 'scores', 'active', 'notified', 'seen'];
+const SESSION = (() => { try { return JSON.parse(localStorage.getItem('sw.session')); } catch { return null; } })();
+const UID = SESSION && SESSION.user ? String(SESSION.user.id) : null;
+const lsKey = (k) => 'sw.' + (DEVICE_KEYS.has(k) || !UID ? '' : 'u.' + UID + '.') + k;
 const LS = {
-  get(k, d) { try { const v = localStorage.getItem('sw.' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('sw.' + k, JSON.stringify(v)); } catch { toast('Your phone is out of storage for Shape Walk. Delete some saved drawings.'); } },
-  del(k) { try { localStorage.removeItem('sw.' + k); } catch {} },
+  get(k, d) { try { const v = localStorage.getItem(lsKey(k)); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(lsKey(k), JSON.stringify(v)); } catch { toast('Your phone is out of storage for Shape Walk. Delete some saved drawings.'); } },
+  del(k) { try { localStorage.removeItem(lsKey(k)); } catch {} },
 };
+// Walks made before accounts existed go to the first person who signs in on this phone.
+(function adoptLegacy() {
+  if (!UID) return;
+  try {
+    if (localStorage.getItem('sw.u.' + UID + '.adopted')) return;
+    for (const k of PERSONAL_KEYS) {
+      const old = localStorage.getItem('sw.' + k);
+      if (old != null && localStorage.getItem('sw.u.' + UID + '.' + k) == null) localStorage.setItem('sw.u.' + UID + '.' + k, old);
+      localStorage.removeItem('sw.' + k);
+    }
+    localStorage.setItem('sw.u.' + UID + '.adopted', '1');
+  } catch {}
+})();
 
 const C = {
   ink: '#13231C', muted: '#4D5B54', line: '#D5DBD4', chip: '#E3E8E1', card: '#FFFFFF',
@@ -58,6 +78,14 @@ const I = {
   east: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   shorter: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   bike: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="16" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 16l4-8h5l3 8M10 8H8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  tool: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5h18V19a1 1 0 01-1 1H4a1 1 0 01-1-1zM8.5 9.5V6.5a1.5 1.5 0 011.5-1.5h4a1.5 1.5 0 011.5 1.5v3M3 14h7M14 14h7M10 12.5h4v3h-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  mapI: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  list: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.5M4 12h.5M4 18h.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  starO: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 7h7l-5.5 4.5 2 7.5L12 17l-6.5 4 2-7.5L2 9h7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+  people: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 7M18 14.5a6.5 6.5 0 013.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 21h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   walker: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4.5" r="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 21l2-6-3-3 1-4 4 2 3 1M12 15l3 6M9 12l-3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 function starsSvg(n, { w = 168, h = 48, fill = C.ink, label = true } = {}) {
@@ -82,15 +110,20 @@ const S = {
   graph: null,
   here: null, hereAcc: null, locErr: null,
   lastHere: LS.get('lastHere', null),
-  pool: LS.get('pool', []),            // walks ready to go: mystery drawings and walks saved for later
+  pool: LS.get('pool', []),            // retired (mystery drawings from earlier versions)
   hood: LS.get('hood', null),          // the saved neighbourhood's details (the map itself lives in IndexedDB)
   hoodJob: null, precalc: false, newCount: 0, areaCenter: null,
   cityName: LS.get('cityName', null),
   log: LS.get('log', null),            // every finished walk (drives the calendar, streaks and milestones)
   badges: LS.get('badges', {}),        // milestone id -> date earned
   calMonth: null, calDay: null,
-  account: null,                       // signed-in person, when sign-in is set up
+  account: SESSION && SESSION.user && !SESSION.local ? SESSION.user : null, // signed-in person
   social: Object.assign({ share: false, name: '' }, LS.get('social', {})),
+  scores: LS.get('scores', {}),        // treasure id -> { best, stars, runs, first, last }
+  treasures: [],                       // treasure routes in the local map (from the worker)
+  treasureJob: null, selT: null,
+  notified: LS.get('notified', {}),    // treasure id -> when we last said "you're near"
+  seen: Object.assign({ drawings: true }, LS.get('seen', {})),
 };
 function persist(...keys) { for (const k of keys) LS.set(k === 'plan' ? 'plan2' : k, S[k]); }
 
@@ -310,7 +343,8 @@ const NOUN = { Dragon: 'dragon', Heart: 'heart', Star: 'star', Sun: 'sun', Fish:
   Mountains: 'mountain range', Heartbeat: 'heartbeat', Snake: 'snake', Spiral: 'spiral', Wave: 'wave', Bird: 'bird', 'Question mark': 'question mark',
   Owl: 'owl', Crown: 'crown', Whale: 'whale', Butterfly: 'butterfly', Diamond: 'diamond' };
 const routeMins = (km) => (km / SPEED_WALK) * 60;
-const HOOD_HALF = 10000;
+const AREA_HALF = 5000; // new local maps are 10 × 10 km
+const hoodHalf = () => (S.hood && S.hood.half) || 10000; // maps saved by older versions are 20 × 20 km
 let bg = null;
 
 function startWorker() {
@@ -323,24 +357,29 @@ function startWorker() {
 function insideHood(here, margin = 300) {
   if (!S.hood || !here) return false;
   const P = proj(S.hood.center[0], S.hood.center[1]), [x, y] = P.fwd(here);
-  return Math.abs(x) < HOOD_HALF - margin && Math.abs(y) < HOOD_HALF - margin;
+  return Math.abs(x) < hoodHalf() - margin && Math.abs(y) < hoodHalf() - margin;
 }
 function onBg(m) {
   switch (m.type) {
-    case 'hoodReady': S.hood = m.meta; persist('hood'); prunePool(); maybePrecalc(); refreshHome(); if (S.route && !S.graph) requestClip(); break;
-    case 'noHood': S.hood = null; persist('hood'); refreshHome(); break;
+    case 'hoodReady': S.hood = m.meta; persist('hood'); refreshHome(); if (S.route && !S.graph) requestClip(); break;
+    case 'noHood': S.hood = null; persist('hood'); S.treasures = []; S.treasureJob = null; drawPins(); refreshHome(); break;
+    case 'treasures': S.treasures = m.list; if (m.done) S.treasureJob = null; treasuresChanged(); if (m.done) ensureSpecialTreasures(); break;
+    case 'treasureJob': S.treasureJob = { made: m.made, want: m.want }; refreshPoolLine(); break;
+    case 'treasure':
+      if (!S.treasures.some((t) => t.id === m.t.id)) S.treasures.push(m.t);
+      S.treasureJob = { made: m.made, want: m.want }; treasuresChanged(); break;
+    case 'treasuresDone':
+      S.treasureJob = null; treasuresChanged();
+      if (S.announceT) { S.announceT = false; toast(`${m.count} treasure routes are hidden in your local map. Look for the pins!`); }
+      ensureSpecialTreasures(); break;
     case 'dlProgress': S.hoodJob = { ...m }; updateHoodJob(); break;
     case 'downloaded':
       S.hood = m.meta; persist('hood'); S.hoodJob = null; S.ui = S.route ? 'ready' : 'plan'; exitArea();
-      toast('Neighbourhood saved. Mystery drawings will be ready each time you open Shape Walk.');
-      refreshHome(true); maybePrecalc(); break;
+      S.treasures = []; S.announceT = true; drawPins();
+      toast('Local map saved. Now hiding treasure routes in it…');
+      refreshHome(true); break;
     case 'sProgress': if (S.ui === 'working' && S.work) { S.work.label = m.label; S.work.pct = m.pct; updateWork(); } break;
     case 'surprise': gotSurprise(m); break;
-    case 'drawing': gotDrawing(m.route); break;
-    case 'precalcDone':
-      S.precalc = false;
-      if (m.made === 0 && m.tried > 0) S.precalcMiss = { km: S.plan.km, loop: S.plan.loop, here: S.here };
-      refreshPoolLine(); break;
     case 'clip': if (S.route && m.id === S.route.id) S.graph = m.clip; break;
     case 'error': onBgError(m); break;
   }
@@ -360,7 +399,7 @@ function onBgError(m) {
     S.hoodJob = { error: m.message === 'nostreets' ? 'There are no mapped paths in that square. Move it over streets and try again.'
       : "The street map servers didn't answer partway through. They get busy at times. Try again in a few minutes, ideally on Wi‑Fi." };
     updateHoodJob(true);
-  } else if (m.job === 'precalc') { S.precalc = false; refreshPoolLine(); }
+  } else if (m.job === 'treasures') { S.treasureJob = null; refreshPoolLine(); }
 }
 async function placeName(c) {
   const n = await Promise.race([reverseGeocode(c[0], c[1]), new Promise((r) => setTimeout(() => r('Near you'), 3500))]);
@@ -387,58 +426,135 @@ async function gotSurprise(m) {
     latlngs: r.latlngs, city: S.cityName || 'your streets', mode: 'foot', created: Date.now() };
   S.ui = 'ready'; S.work = null; persist('route');
   sheet(); showStartOnMap();
-  maybePrecalc(800);
 }
 function requestClip() {
   if (bg && S.hood && S.route && insideHood(S.route.latlngs[0], 0)) bg.postMessage({ type: 'clip', id: S.route.id, latlngs: S.route.latlngs });
 }
 
-/* ---------- mystery drawings prepared in the background ---------- */
-function gotDrawing(r) {
-  const d = { id: uid(), kind: 'shape', name: r.name, like: NOUN[r.name] || r.name.toLowerCase(), closed: r.closed, km: r.km, fid: r.fid,
-    latlngs: r.latlngs, city: S.cityName || 'your streets', mode: 'foot', created: Date.now(), pooled: true, special: !!r.special };
-  S.pool.push(d); persist('pool');
-  S.newCount = (S.newCount || 0) + 1;
-  toast(`+${S.newCount} mystery drawing${S.newCount > 1 ? 's' : ''} ready near you${r.special ? '. One is special!' : ''}`);
-  updateBadge(true);
-  refreshPoolLine();
-}
-const drawingCount = () => S.pool.filter((p) => p.kind === 'shape').length;
-function updateBadge(bump) {
-  const n = drawingCount();
-  const pill = $('#poolPill');
-  if (pill) {
-    pill.hidden = !S.pool.length;
-    pill.textContent = n ? '+' + n : 'Saved ' + S.pool.length;
-    pill.setAttribute('aria-label', n ? `${n} mystery drawing${n > 1 ? 's' : ''} ready` : 'Walks saved for later');
-    if (bump) { pill.classList.remove('bump'); void pill.offsetWidth; pill.classList.add('bump'); }
-  }
+/* ---------- treasure routes hidden in the local map ----------
+   The worker fits special pictures to the streets of the downloaded 10 × 10 km map.
+   Each one's starting point is a pin on the map; walk it to reveal the picture and score points. */
+// The mystery-drawing pre-calculation of earlier versions is retired; these stay as no-ops for older call sites.
+function maybePrecalc() {}
+function restartPrecalc() {}
+function prunePool() {}
+const unfoundCount = () => S.treasures.filter((t) => !S.scores[t.id]).length;
+function updateBadge() {
+  const n = unfoundCount();
   try { if ('setAppBadge' in navigator) { n ? navigator.setAppBadge(n).catch(() => {}) : navigator.clearAppBadge().catch(() => {}); } } catch {}
+  const dot = $('#toolDot'); if (dot) dot.hidden = !toolDot();
 }
-function prunePool() {
-  if (!S.here) return;
-  const before = S.pool.length;
-  S.pool = S.pool.filter((p) => distLL(p.latlngs[0], S.here) < 5000);
-  if (S.pool.length !== before) { persist('pool'); updateBadge(); }
+const toolDot = () => !S.seen.drawings;
+function treasuresChanged() {
+  drawPins();
+  refreshPoolLine();
+  checkNear(true);
+  if (current === 'drawings') views.drawings();
 }
-let precalcTimer = null;
-function maybePrecalc(delay = 0, force = false) {
-  clearTimeout(precalcTimer);
-  precalcTimer = setTimeout(() => {
-    if (!bg || !S.hood || !S.here || S.precalc || W || S.ui === 'working' || S.ui === 'hoodDl') return;
-    if (!insideHood(S.here, 300)) { refreshPoolLine(); return; }
-    const near = S.pool.filter((p) => p.kind === 'shape' && distLL(p.latlngs[0], S.here) < 1500 && p.closed === S.plan.loop && Math.abs(p.km / S.plan.km - 1) < 0.25).length;
-    const want = Math.min(3 - near, 9 - S.pool.length);
-    if (want <= 0) return;
-    if (!force && S.precalcMiss && S.precalcMiss.km === S.plan.km && S.precalcMiss.loop === S.plan.loop && distLL(S.precalcMiss.here, S.here) < 300) { refreshPoolLine(); return; }
-    S.precalc = true; S.precalcMiss = null; refreshPoolLine();
-    bg.postMessage({ type: 'precalc', here: S.here, km: S.plan.km, loop: S.plan.loop, want, ms: 12000, maxTries: 150,
-      specials: unlockedSpecials(), exclude: [...S.recentShapes, ...S.pool.map((p) => p.name)] });
-  }, delay);
+const specialAsked = new Set();
+/** Make sure every unlocked special drawing has a treasure route of its own in the local map. */
+function ensureSpecialTreasures() {
+  if (!bg || !S.hood || S.treasureJob) return;
+  const missing = unlockedSpecials().filter((n) => !S.treasures.some((t) => t.name === n) && !specialAsked.has(n));
+  if (!missing.length) return;
+  missing.forEach((n) => specialAsked.add(n));
+  S.treasureJob = { made: S.treasures.length, want: S.treasures.length + missing.length };
+  bg.postMessage({ type: 'treasures', specials: missing });
 }
-function restartPrecalc() {
-  if (S.precalc && bg) { bg.postMessage({ type: 'stopPrecalc' }); S.precalc = false; }
-  maybePrecalc(1500);
+function treasureRoute(t) {
+  return { id: t.id, kind: 'treasure', name: t.name, like: NOUN[t.name] || t.name.toLowerCase(), closed: true, km: t.km, latlngs: t.latlngs,
+    city: S.cityName || 'your streets', mode: 'foot', created: Date.now(), special: !!t.special };
+}
+const findT = (id) => S.treasures.find((t) => t.id === id);
+
+/* pins on the live map */
+const pins = new Map();
+function pinHtml(t) {
+  const sc = S.scores[t.id];
+  return `<svg viewBox="0 0 40 50" width="40" height="50" aria-hidden="true">
+    <path d="M20 48C20 48 4 30 4 18a16 16 0 0132 0c0 12-16 30-16 30z" fill="${sc ? C.ink : C.accent}" stroke="#FFFFFF" stroke-width="3"/>
+    ${sc ? `<path transform="translate(9 7) scale(.92)" d="${STAR_PATH}" fill="#F2C14E"/>` : `<text x="20" y="25" text-anchor="middle" font-family="Space Grotesk, system-ui, sans-serif" font-weight="700" font-size="18" fill="#FFFFFF">?</text>`}
+  </svg>`;
+}
+function drawPins() {
+  if (!map) { pins.clear(); return; }
+  const want = new Set(S.treasures.map((t) => t.id));
+  for (const [id, mk] of pins) if (!want.has(id)) { mk.remove(); pins.delete(id); }
+  const hide = S.ui === 'area' || S.ui === 'hoodDl';
+  for (const t of S.treasures) {
+    let mk = pins.get(t.id);
+    if (!mk) {
+      const wrap = document.createElement('div');
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'tpin';
+      b.addEventListener('click', (e) => { e.stopPropagation(); selectTreasure(t.id); });
+      wrap.appendChild(b);
+      mk = new maplibregl.Marker({ element: wrap, anchor: 'bottom' }).setLngLat([t.latlngs[0][1], t.latlngs[0][0]]).addTo(map);
+      pins.set(t.id, mk);
+    }
+    const b = mk.getElement().querySelector('.tpin');
+    const sc = S.scores[t.id];
+    b.innerHTML = pinHtml(t);
+    b.classList.toggle('found', !!sc);
+    b.classList.toggle('sel', S.selT === t.id && S.ui === 'treasure');
+    b.hidden = hide;
+    b.setAttribute('aria-label', sc ? `${cap(NOUN[t.name] || t.name)} treasure route, best ${sc.best} points` : `Hidden treasure route, ${t.km.toFixed(1)} km`);
+  }
+}
+function selectTreasure(id) {
+  if (S.ui === 'working' || S.ui === 'hoodDl' || S.ui === 'area') return;
+  const t = findT(id); if (!t) return;
+  closeTools();
+  S.selT = id; S.ui = 'treasure';
+  if (startMark) { startMark.remove(); startMark = null; }
+  sheet(); drawPins();
+  if (map) map.easeTo({ center: [t.latlngs[0][1], t.latlngs[0][0]], zoom: Math.max(map.getZoom(), 14.5), padding: mapPadding(), duration: 500 });
+}
+function nearestTreasure() {
+  if (!S.here || !S.treasures.length) return null;
+  let best = null, bd = Infinity;
+  for (const t of S.treasures) { const d = distLL(S.here, t.latlngs[0]); if (d < bd) { bd = d; best = t; } }
+  return best ? { t: best, d: bd } : null;
+}
+
+/* "You're just 120 m away from a treasure route!" */
+const NEAR_M = 300, NEAR_AGAIN = 6 * 3600e3;
+let nearAt = 0;
+function checkNear(force) {
+  if (!S.here || !S.treasures.length || S.settings.alerts === false) return;
+  if (W && !W.done) return; // not while walking
+  if (!force && Date.now() - nearAt < 8000) return;
+  nearAt = Date.now();
+  const n = nearestTreasure();
+  if (!n || n.d > NEAR_M) return;
+  if (Date.now() - (S.notified[n.t.id] || 0) < NEAR_AGAIN) return;
+  S.notified[n.t.id] = Date.now(); persist('notified');
+  const msg = `You're just ${fmtDist(n.d)} away from a treasure route!`;
+  toast(msg);
+  notifyPhone(msg, n.t.id);
+}
+function notifyPhone(body, id) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const opts = { body, tag: 'treasure-' + id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: './#treasure/' + id } };
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then((r) => r.showNotification('Shape Walk', opts)).catch(() => {});
+    else new Notification('Shape Walk', opts);
+  } catch {}
+}
+async function askAlerts() {
+  if (!('Notification' in window)) { toast("This browser can't show notifications. You'll still see alerts while Shape Walk is open."); return; }
+  if (Notification.permission === 'default') { try { await Notification.requestPermission(); } catch {} }
+  toast(Notification.permission === 'granted' ? "Treasure alerts are on. We'll tell you when you're near one." : "Notifications are blocked for Shape Walk. You'll still see alerts while it's open.");
+}
+
+/* Scoring a treasure run: up to 700 for staying on the line, up to 300 for pace, minus 40 per wrong turn (at most 200). */
+function treasureScore(rec) {
+  const expectMs = (rec.plannedKm / SPEED_WALK) * 3600e3;
+  const pace = rec.durationMs > 0 ? expectMs / rec.durationMs : 0; // 1 = 4.4 km/h
+  const paceBonus = Math.round(300 * clamp((pace - 0.6) / 0.6, 0, 1));
+  const line = Math.round(rec.pct * 700);
+  const penalty = Math.min(200, rec.wrong * 40);
+  return { score: clamp(line + paceBonus - penalty, 0, 1000), line, pace: paceBonus, penalty };
 }
 
 /* =========================================================
@@ -532,7 +648,7 @@ async function startWalk(sim) {
     try {
       const p = await getPosition();
       S.here = [p.coords.latitude, p.coords.longitude];
-      if (r.closed) ll = rotateToNearest(ll, S.here);
+      if (r.closed && r.kind !== 'treasure') ll = rotateToNearest(ll, S.here); // treasure routes always start at their pin
     } catch (e) {
       toast(e && e.code === 1 ? "Location is off for Shape Walk. Turn it on in your phone's settings, then try again." : "Couldn't get your location yet. Step outside and try again.");
       return;
@@ -594,7 +710,11 @@ function onFix(lat, lon, acc, gpsHeading, speed) {
 
   if (W.detour) {
     const pr = projectOnRoute(G, p, W.s - 10, W.s + (W.detour.approach ? 60 : 400));
-    if (pr && pr.d < 20) { const ap = W.detour.approach; W.detour = null; W.s = Math.max(W.s, pr.s); W.d = pr.d; say(ap ? 'You are at the start. Follow the arrow.' : 'Back on the drawing.'); }
+    if (pr && pr.d < 20) {
+      const ap = W.detour.approach; W.detour = null; W.s = Math.max(W.s, pr.s); W.d = pr.d;
+      if (ap) { W.startedAt = Date.now(); W.pausedMs = 0; W.track = [round6([lat, lon])]; } // the clock and the trace start at the start
+      say(ap ? (W.kind === 'treasure' ? 'You are at the treasure. The clock is running. Follow the arrow.' : 'You are at the start. Follow the arrow.') : 'Back on the drawing.');
+    }
     else W.d = pr ? pr.d : 0;
   } else {
     let pr = projectOnRoute(G, p, W.s - 40, reach);
@@ -683,11 +803,26 @@ function finishWalk(partial) {
     planned: simplifyLL(W.ll, 600), track: simplifyLL(track, 900), saved: false,
   };
   if (W.kind === 'walk') rec.looksLike = looksLikeShape(track);
+  if (W.kind === 'treasure') {
+    Object.assign(rec, treasureScore(rec), { special: !!SPECIAL_SHAPES[W.name] });
+    const prev = S.scores[W.routeId];
+    rec.prevBest = prev ? prev.best : null;
+    if (!W.sim && rec.pct >= 0.5) {
+      rec.firstFind = !prev; rec.newBest = !!prev && rec.score > prev.best;
+      const now = Date.now();
+      S.scores[W.routeId] = prev
+        ? { ...prev, best: Math.max(prev.best, rec.score), stars: Math.max(prev.stars, stars), runs: prev.runs + 1, last: now }
+        : { name: W.name, best: rec.score, stars, runs: 1, first: now, last: now };
+      persist('scores');
+      if (rec.firstFind) { S.seen.drawings = false; persist('seen'); }
+    }
+  }
   if (!W.sim && rec.pct >= 0.5) {
     migrateLog();
     S.log.push(logEntry(rec)); persist('log');
     rec.newBadges = checkMilestones();
     rec.streak = progressStats().cur;
+    if (rec.newBadges.some((id) => id.startsWith('special-'))) { S.seen.drawings = false; persist('seen'); setTimeout(ensureSpecialTreasures, 500); }
     pushMine();
     shareEvents(rec.newBadges, rec);
   }
@@ -695,7 +830,7 @@ function finishWalk(partial) {
   LS.del('active');
   S.pool = S.pool.filter((p) => p.id !== W.routeId); persist('pool');
   if (W.kind === 'shape') { S.recentShapes = [W.name, ...S.recentShapes.filter((n) => n !== W.name)].slice(0, 4); persist('recentShapes'); }
-  S.route = null; S.graph = null; S.ui = 'plan'; persist('route');
+  S.route = null; S.graph = null; S.ui = 'plan'; S.selT = null; persist('route');
   say(stars === 3 ? 'Finished. Three stars!' : 'Finished. Well walked.');
   W = null; G = null;
   go('result/last');
@@ -715,7 +850,7 @@ function render() {
   const arg = rest.length ? decodeURIComponent(rest.join('/')) : undefined;
   if (current === 'walk' && name !== 'walk') stopTracking();
   if (current === 'home' && name !== 'home') leaveHome();
-  const v = views[name] ? name : 'home';
+  const v = !SESSION ? 'login' : views[name] ? name : 'home';
   current = v; ACT = {}; INPUT = {};
   views[v](arg);
   if (v !== 'walk') window.scrollTo(0, 0);
@@ -749,7 +884,7 @@ let map = null, youMarker = null, startMark = null, firstFix = true, lastHereSav
 
 function leaveHome() {
   if (map) { try { map.remove(); } catch {} map = null; }
-  youMarker = startMark = null;
+  youMarker = startMark = null; pins.clear(); closeTools();
 }
 function webglOK() {
   try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
@@ -782,6 +917,7 @@ function initMap() {
     });
   } catch { useFallback(); return; }
   map.touchZoomRotate.disableRotation();
+  drawPins();
   let tileErrors = 0, loaded = false;
   const fail = () => { if (!mapFailed && map) { mapFailed = true; toast("The map couldn't load. You can still plan and walk."); setTimeout(useFallback, 0); } };
   // If the map hasn't started within 12 s (no connection, server down), use the app's own drawn map instead.
@@ -802,7 +938,7 @@ function initMap() {
 }
 function useFallback() {
   if (map) { try { map.remove(); } catch {} map = null; }
-  youMarker = startMark = null;
+  youMarker = startMark = null; pins.clear();
   const el = $('#map'); if (!el) return;
   el.innerHTML = '<canvas id="fallbackMap" style="width:100%;height:100%;display:block"></canvas>';
   drawFallback();
@@ -851,6 +987,7 @@ function locOk(p) {
   S.here = [c.latitude, c.longitude]; S.hereAcc = c.accuracy; S.locErr = null;
   if (Date.now() - lastHereSaved > 30000) { LS.set('lastHere', S.here); lastHereSaved = Date.now(); }
   if (W && !W.done && !W.sim) onFix(c.latitude, c.longitude, c.accuracy, c.heading, c.speed);
+  else checkNear();
   if (current === 'home') {
     updateYou();
     if (wasOff) { sheet(); toast('Location is on. Thanks!'); }
@@ -873,6 +1010,7 @@ function locErr(e) {
 }
 function locWatchdog() {
   if (document.visibilityState !== 'visible') return;
+  checkNear();
   if (LOC.denied) {
     // If you've switched location back on in Settings, pick it up without a reload.
     permState().then((st) => {
@@ -890,7 +1028,7 @@ function located() {
   if (b) { b.disabled = false; b.textContent = 'Surprise me'; }
   const l = $('#locLine'); if (l) l.hidden = true;
   if (S.ui === 'ready') sheet();
-  prunePool(); refreshPoolLine(); maybePrecalc(300);
+  refreshPoolLine(); checkNear(true);
   placeName(S.here).then((n) => { if (n) { S.cityName = n; persist('cityName'); } });
 }
 function maxReach(r) { let m = 0; for (const p of r.latlngs) m = Math.max(m, distLL(r.latlngs[0], p)); return m; }
@@ -911,11 +1049,9 @@ views.home = () => {
     <div id="map" class="livemap" role="region" aria-label="Map of where you are"></div>
     <div class="home-top">
       <span class="brand">Shape Walk</span>
-      <span class="row" style="gap:6px">
-        <button type="button" class="pillbtn new" id="poolPill" data-act="pool" hidden>+0</button>
-        <a class="pillbtn streakpill${progressStats().cur ? ' lit' : ''}" href="#progress" aria-label="Your progress">${FLAME}<span>${progressStats().cur ? progressStats().cur + '-day streak' : 'Progress'}</span></a>
-      </span>
+      <button type="button" class="toolbtn" id="toolBtn" data-act="tools" aria-label="Toolkit" aria-haspopup="true" aria-expanded="false" aria-controls="toolMenu">${I.tool}<i class="dot" id="toolDot" ${toolDot() ? '' : 'hidden'}></i></button>
     </div>
+    <div class="toolmenu" id="toolMenu" hidden></div>
     <button type="button" class="recenter" data-act="recenter" aria-label="Centre the map on you">${I.locate}</button>
     <section class="sheet" id="sheet"></section>
   </div>`;
@@ -924,50 +1060,92 @@ views.home = () => {
     if (map) map.easeTo({ center: [S.here[1], S.here[0]], zoom: 16, padding: mapPadding() });
     else drawFallback();
   };
-  ACT.lookAgain = () => { S.precalcMiss = null; maybePrecalc(0, true); };
-  ACT.pool = () => { if (S.ui === 'working' || S.ui === 'hoodDl') return; exitArea(); S.ui = 'pool'; S.newCount = 0; sheet(); };
+  ACT.tools = () => { const m = $('#toolMenu'); if (m && !m.hidden) closeTools(); else openTools(); };
+  ACT.nearT = (b) => selectTreasure(b.dataset.id);
+  if (S.ui === 'treasure' && !findT(S.selT)) S.ui = S.route ? 'ready' : 'plan';
+  if (S.ui === 'pool' || S.ui === 'hood' && !S.hood) S.ui = S.route ? 'ready' : 'plan';
   initMap();
   sheet();
   updateBadge();
   startHomeWatch();
   if (S.ui === 'ready') showStartOnMap();
+  if (S.ui === 'treasure') { const t = findT(S.selT); if (t && map) map.jumpTo({ center: [t.latlngs[0][1], t.latlngs[0][0]], zoom: 14.5 }); }
   if ((S.ui === 'area' || S.ui === 'hoodDl') && S.areaCenter && map) map.once('load', () => { drawArea(); fitArea(); });
-  maybePrecalc(400);
 };
+
+/* ---------- the toolkit: everything except walking lives here ---------- */
+function toolMenuHtml() {
+  const st = progressStats();
+  const notif = 'Notification' in window ? Notification.permission : 'unsupported';
+  const alertsOn = S.settings.alerts !== false;
+  const who = SESSION && !SESSION.local ? `Signed in as <b>${esc((S.account && (S.account.name || S.account.username)) || SESSION.user.username)}</b>` : 'On this phone only';
+  const item = (act, icon, title, sub, extra = '') => `<button type="button" class="titem" role="menuitem" data-act="${act}">${icon}<span class="grow stack" style="gap:1px;text-align:left"><b>${title}</b>${sub ? `<span class="small">${sub}</span>` : ''}</span>${extra}</button>`;
+  return `<div class="tmhead small">${who}</div>
+    ${item('tMap', I.mapI, S.hood ? 'Local map' : 'Download local map', S.hood ? `${esc(S.hood.name)} · ${S.treasures.length} treasure route${S.treasures.length === 1 ? '' : 's'}` : '10 × 10 km. Hides treasure routes in your streets.')}
+    ${item('tCal', I.cal, 'Walk calendar', st.cur ? `${st.cur}-day streak · ${st.walks} walks` : st.walks ? `${st.walks} walk${st.walks > 1 ? 's' : ''} so far` : 'Days you walked, streaks, milestones')}
+    ${item('tSaved', I.list, 'My walks', S.saved.length ? `${S.saved.length} saved` : 'Walks you saved')}
+    ${item('tDraw', I.starO, 'Unlocked drawings', `${st.collected} collected · ${unlockedSpecials().length} special${S.treasures.length ? ` · ${S.treasures.filter((t) => S.scores[t.id]).length}/${S.treasures.length} treasures` : ''}`, toolDot() ? '<i class="dot inline" aria-label="New"></i>' : '')}
+    ${item('tComm', I.people, 'Community', 'What other walkers unlock')}
+    <button type="button" class="titem switchrow" role="menuitemcheckbox" aria-checked="${alertsOn}" data-act="tAlerts">${I.bell}<span class="grow stack" style="gap:1px;text-align:left"><b>Treasure alerts</b><span class="small">${!alertsOn ? 'Off' : notif === 'granted' ? 'On · phone notifications allowed' : notif === 'denied' ? 'On in the app · phone notifications blocked' : 'On in the app · tap to allow phone notifications'}</span></span><span class="knob" aria-hidden="true"></span></button>
+    ${item('tOut', I.out, SESSION && SESSION.local ? 'Sign in with an account' : 'Log out', '')}`;
+}
+function openTools() {
+  const m = $('#toolMenu'), b = $('#toolBtn'); if (!m) return;
+  m.innerHTML = toolMenuHtml(); m.hidden = false; b.setAttribute('aria-expanded', 'true');
+  ACT.tMap = () => { closeTools(); if (S.hood) { S.ui = 'hood'; sheet(); } else enterArea(); };
+  ACT.tCal = () => go('progress');
+  ACT.tSaved = () => go('saved');
+  ACT.tDraw = () => go('drawings');
+  ACT.tComm = () => go('community');
+  ACT.tOut = () => logOut();
+  ACT.tAlerts = async () => {
+    const notif = 'Notification' in window ? Notification.permission : 'unsupported';
+    if (S.settings.alerts === false) { S.settings.alerts = true; persist('settings'); if (notif === 'default') await askAlerts(); else toast('Treasure alerts on.'); }
+    else if (notif === 'default') await askAlerts();
+    else { S.settings.alerts = false; persist('settings'); toast('Treasure alerts off.'); }
+    if (!m.hidden) m.innerHTML = toolMenuHtml();
+  };
+  const first = m.querySelector('.titem'); if (first) first.focus();
+  setTimeout(() => { document.addEventListener('click', outsideTools, true); document.addEventListener('keydown', escTools); }, 0);
+}
+function closeTools() {
+  const m = $('#toolMenu'), b = $('#toolBtn');
+  if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false');
+  document.removeEventListener('click', outsideTools, true); document.removeEventListener('keydown', escTools);
+}
+function outsideTools(e) { if (!e.target.closest('#toolMenu') && !e.target.closest('#toolBtn')) closeTools(); }
+function escTools(e) { if (e.key === 'Escape') { closeTools(); const b = $('#toolBtn'); if (b) b.focus(); } }
+
 function refreshHome(full) {
   if (current !== 'home') return;
-  if (full || ['plan', 'pool', 'error'].includes(S.ui)) sheet();
+  if (full || ['plan', 'error', 'hood'].includes(S.ui)) sheet();
   updateBadge();
 }
 function refreshPoolLine() {
-  const el = $('#poolLine'); if (!el) { updateBadge(); return; }
-  el.innerHTML = poolLineHtml();
+  const el = $('#poolLine'); if (el) el.innerHTML = poolLineHtml();
   updateBadge();
 }
-function streakNudge() {
-  const st = progressStats();
-  if (st.cur && !st.walkedToday) return `<div class="nudge">${FLAME}<span>Walk today to keep your ${st.cur}-day streak going.</span></div>`;
-  if (st.walkedToday) return `<div class="nudge done">${FLAME}<span>You walked today${st.cur > 1 ? ` · ${st.cur}-day streak` : ''}. Another one counts too.</span></div>`;
-  return '';
-}
+/** One line in the sheet about treasure routes: being hidden, the nearest one, or where to get them. */
 function poolLineHtml() {
-  const n = drawingCount();
-  if (S.pool.length) return `<button type="button" class="ready-chip" data-act="pool"><span class="count">+${n || S.pool.length}</span><span class="grow">${n ? `mystery drawing${n > 1 ? 's' : ''} ready near you` : `walk${S.pool.length > 1 ? 's' : ''} saved for later`}</span>${I.chev}</button>`;
-  if (S.hood && S.precalc) return `<div class="small row">${I.spin.replace('<svg', '<svg style="width:18px;height:18px"')}<span>Looking for mystery drawings in your neighbourhood…</span></div>`;
-  if (S.hood && S.here && insideHood(S.here, 300) && S.precalcMiss) return `<div class="lookagain"><span class="grow small">No drawing fit ${S.plan.km.toFixed(1)} km ${S.plan.loop ? 'loops' : 'routes'} from here this time. Try another length, or look again.</span><button type="button" class="mini" data-act="lookAgain">Look again</button></div>`;
-  if (S.hood && S.here && insideHood(S.here, 300) && bg) return `<button type="button" class="hoodbtn" data-act="lookAgain" style="border-style:solid"><span class="stack" style="gap:2px;text-align:left"><b>Find mystery drawings</b><span class="small">Pictures fitted to your streets, from your neighbourhood map</span></span>${I.chev}</button>`;
-  if (S.hood && S.here && !insideHood(S.here, 300)) return `<div class="small">You're outside your neighbourhood (${esc(S.hood.name)}), so no drawings are being prepared.</div>`;
+  const j = S.treasureJob;
+  if (S.hood && j) return `<div class="small row">${I.spin.replace('<svg', '<svg style="width:18px;height:18px;flex:none"')}<span>Hiding treasure routes in your local map… ${j.made} of about ${j.want}</span></div>`;
+  const n = nearestTreasure();
+  if (n) {
+    const left = unfoundCount();
+    return `<button type="button" class="ready-chip" data-act="nearT" data-id="${n.t.id}"><span class="count">${starIcon('#FFFFFF', 18)}</span><span class="grow">Nearest treasure route · ${fmtDist(n.d)}<span class="small" style="display:block">${left ? `${left} of ${S.treasures.length} still hidden` : `All ${S.treasures.length} found. Retrace them for better scores.`}</span></span>${I.chev}</button>`;
+  }
+  if (!S.hood) return `<div class="small">Open the toolkit ${I.tool.replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px"')} and download a local map to find treasure routes near you.</div>`;
   return '';
 }
 
 /* ---------- choosing the neighbourhood square ---------- */
 function areaPoly(c) {
-  const P = proj(c[0], c[1]), h = HOOD_HALF;
+  const P = proj(c[0], c[1]), h = AREA_HALF;
   const ring = [[-h, -h], [h, -h], [h, h], [-h, h], [-h, -h]].map((q) => { const ll = P.inv(q); return [ll[1], ll[0]]; });
   return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: {} };
 }
 function areaBox(c) {
-  const P = proj(c[0], c[1]), sw = P.inv([-HOOD_HALF, -HOOD_HALF]), ne = P.inv([HOOD_HALF, HOOD_HALF]);
+  const P = proj(c[0], c[1]), sw = P.inv([-AREA_HALF, -AREA_HALF]), ne = P.inv([AREA_HALF, AREA_HALF]);
   return { s: sw[0], w: sw[1], n: ne[0], e: ne[1] };
 }
 function fitArea() {
@@ -1012,7 +1190,7 @@ function enterArea() {
   if (startMark) { startMark.remove(); startMark = null; }
   S.areaCenter = S.hood ? S.hood.center.slice() : S.here ? S.here.slice() : map ? [map.getCenter().lat, map.getCenter().lng] : null;
   if (!S.areaCenter) { toast('Still finding you…'); return; }
-  S.ui = 'area';
+  S.ui = 'area'; closeTools();
   sheet();
   if (map) { if (map.isStyleLoaded()) { drawArea(); fitArea(); } else map.once('load', () => { drawArea(); fitArea(); }); }
 }
@@ -1021,10 +1199,10 @@ async function downloadArea() {
   if (!navigator.onLine) { toast("You're offline. Connect to download your neighbourhood."); return; }
   if (S.precalc) { bg.postMessage({ type: 'stopPrecalc' }); S.precalc = false; }
   const c = S.areaCenter.slice();
-  S.ui = 'hoodDl'; S.hoodJob = { part: 0, total: 16, mb: 0, phase: 'download' };
+  S.ui = 'hoodDl'; S.hoodJob = { part: 0, total: 9, mb: 0, phase: 'download' };
   sheet();
   const name = (await placeName(c)) || 'Your neighbourhood';
-  bg.postMessage({ type: 'download', box: areaBox(c), name });
+  bg.postMessage({ type: 'download', box: areaBox(c), name, half: AREA_HALF, specials: unlockedSpecials() });
 }
 function updateHoodJob(full) {
   if (current !== 'home' || S.ui !== 'hoodDl') return;
@@ -1042,7 +1220,9 @@ function sheet() {
   sheetInner();
   const el = $('#sheet'), h = $('.home');
   if (el && h) h.style.setProperty('--sheet-h', el.offsetHeight + 'px');
+  if (map) drawPins();
 }
+const backToPlan = () => { S.ui = S.route ? 'ready' : 'plan'; S.selT = null; sheet(); if (S.ui === 'ready') showStartOnMap(); };
 function sheetInner() {
   const el = $('#sheet'); if (!el || current !== 'home') return;
   const p = S.plan;
@@ -1063,13 +1243,13 @@ function sheetInner() {
 
   if (S.ui === 'area') {
     el.innerHTML = `${grab}
-      <h1>Download your neighbourhood</h1>
-      <p class="sub">${map ? 'Drag the orange square over the area where you walk.' : 'The square is centred on where you are.'} It covers 20 × 20 km.</p>
-      <div class="note">${I.info}<span>Saved on this phone, usually 20–80 MB to download, so use Wi‑Fi. Once it's saved, Shape Walk prepares mystery drawings each time you open it, and plans walks there without signal.</span></div>
+      <h1>Download a local map</h1>
+      <p class="sub">${map ? 'Drag the orange square over the area where you walk.' : 'The square is centred on where you are.'} It covers 10 × 10 km.</p>
+      <div class="note">${I.info}<span>Saved on this phone, usually 5–25 MB, so Wi‑Fi helps. Shape Walk then hides treasure routes in it, plans walks there without signal, and tells you when you're near a treasure.</span></div>
       <button type="button" class="btn" data-act="dlArea">Download this area</button>
       <button type="button" class="btn text" data-act="cancelArea">Cancel</button>`;
     ACT.dlArea = () => downloadArea();
-    ACT.cancelArea = () => { exitArea(); S.ui = S.route ? 'ready' : 'plan'; sheet(); if (S.ui === 'ready') showStartOnMap(); };
+    ACT.cancelArea = () => { exitArea(); backToPlan(); };
     return;
   }
 
@@ -1082,11 +1262,11 @@ function sheetInner() {
         <button type="button" class="btn" data-act="dlArea">Try again</button>
         <button type="button" class="btn text" data-act="cancelArea">Cancel</button>`;
       ACT.dlArea = () => downloadArea();
-      ACT.cancelArea = () => { S.hoodJob = null; exitArea(); S.ui = S.route ? 'ready' : 'plan'; sheet(); };
+      ACT.cancelArea = () => { S.hoodJob = null; exitArea(); backToPlan(); };
       return;
     }
     el.innerHTML = `${grab}
-      <h1>Downloading your neighbourhood</h1>
+      <h1>Downloading your local map</h1>
       <div class="stack-8">
         <div class="progress"><i id="hjBar" style="width:${hoodPct(j)}%"></i></div>
         <div style="font-size:14px;font-weight:600" id="hjLabel" data-phase="${j.phase}">${esc(hoodLabel(j))}</div>
@@ -1097,31 +1277,55 @@ function sheetInner() {
     return;
   }
 
-  if (S.ui === 'pool') {
-    const items = S.pool.slice().sort((a, b) => (S.here ? distLL(S.here, a.latlngs[0]) - distLL(S.here, b.latlngs[0]) : 0));
+  if (S.ui === 'hood' && S.hood) {
+    const h = S.hood, found = S.treasures.filter((t) => S.scores[t.id]).length, km = Math.round(2 * hoodHalf() / 1000);
     el.innerHTML = `${grab}
-      <button type="button" class="back" data-act="poolBack" style="align-self:flex-start;min-height:36px">${I.back}Back</button>
-      <h1>Ready to walk</h1>
-      <p class="sub">${drawingCount() ? 'Mystery drawings are pictures fitted to your streets. You find out what each one is when you finish.' : 'Walks you saved for later.'}</p>
-      ${items.length ? `<ol class="list">${items.map((r, i) => {
-        const d = S.here ? distLL(S.here, r.latlngs[0]) : null;
-        const turns = geomOf(r.latlngs, r.id).turns.length;
-        return `<li class="pcard">
-          <span class="pnum${r.kind === 'shape' ? ' mystery' : ''}" aria-hidden="true">${r.kind === 'shape' ? '?' : i + 1}</span>
-          <span class="txt"><b>${r.kind === 'shape' ? (r.special ? 'Special mystery drawing' : 'Mystery drawing') : 'Saved walk'}</b><span>${r.km.toFixed(1)} km ${r.closed ? 'loop' : 'one-way'} · ${turns} turns${d == null ? '' : ' · starts ' + fmtDist(d) + ' away'}</span></span>
-          <button type="button" class="mini fill" data-act="pick" data-id="${r.id}">Walk</button>
-        </li>`; }).join('')}</ol>
-      <button type="button" class="btn text" data-act="clearPool" style="min-height:40px;font-size:14px">Clear the list</button>` : '<p class="small">Nothing here yet.</p>'}`;
-    ACT.poolBack = () => { S.ui = S.route ? 'ready' : 'plan'; sheet(); if (S.ui === 'ready') showStartOnMap(); };
-    ACT.pick = (b) => {
-      const r = S.pool.find((x) => x.id === b.dataset.id); if (!r) return;
-      S.route = r; S.graph = null; persist('route'); requestClip();
-      S.ui = 'ready'; sheet(); showStartOnMap();
+      <button type="button" class="back" data-act="back" style="align-self:flex-start;min-height:36px">${I.back}Back</button>
+      <h1>Your local map</h1>
+      <div class="hoodrow"><span class="grow stack" style="gap:2px"><b>${esc(h.name)}</b><span class="small">${km} × ${km} km · saved ${fmtDate(h.created)}${h.mb ? ` · ${h.mb} MB` : ''}</span></span></div>
+      <p class="sub">${S.treasureJob ? 'Hiding treasure routes in it…' : S.treasures.length ? `${S.treasures.length} treasure routes hidden in it, ${found} found.` : 'No treasure routes in it yet.'}${km > 10 ? ' This map was saved by an older version. Move it to get a 10 × 10 km map.' : ''}</p>
+      <div class="btn-row">
+        <button type="button" class="btn secondary short" data-act="area">Move</button>
+        <button type="button" class="btn secondary short" data-act="delHood">Remove</button>
+      </div>`;
+    ACT.back = backToPlan;
+    ACT.area = () => enterArea();
+    ACT.delHood = (b) => {
+      if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Tap to confirm'; return; }
+      if (bg) bg.postMessage({ type: 'deleteHood' });
+      S.hood = null; persist('hood'); S.treasures = []; S.treasureJob = null; drawPins(); backToPlan();
+      toast('Local map and its treasure routes removed from this phone. Your scores stay.');
     };
-    ACT.clearPool = (b) => {
-      if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Tap again to clear'; return; }
-      S.pool = []; persist('pool'); updateBadge(); S.ui = 'plan'; sheet(); maybePrecalc(500);
-    };
+    return;
+  }
+
+  if (S.ui === 'treasure' && findT(S.selT)) {
+    const t = findT(S.selT), sc = S.scores[t.id];
+    const d = S.here ? distLL(S.here, t.latlngs[0]) : null;
+    const turns = geomOf(t.latlngs, t.id).turns.length;
+    el.innerHTML = `${grab}
+      <div class="eyebrow tr">${starIcon('#D9480F', 14)} ${t.special ? 'Special treasure route' : 'Treasure route'}</div>
+      <h1>${sc ? `The ${esc(NOUN[t.name] || t.name)} treasure` : 'A hidden picture'}</h1>
+      <div class="stats">
+        <div class="stat"><b>${t.km.toFixed(1)} km</b><span>loop</span></div>
+        <div class="stat"><b>${fmtDur(routeMins(t.km))}</b><span>at walking pace</span></div>
+        <div class="stat"><b>${sc ? sc.best : '–'}</b><span>${sc ? 'your best score' : 'not found yet'}</span></div>
+      </div>
+      <ul class="facts">
+        <li>${d == null ? 'Starts at the pin' : d < 40 ? "You're at the start" : `Starts at the pin, ${fmtDist(d)} from you`}. Ends back there.</li>
+        <li>${sc ? `${sc.runs} run${sc.runs > 1 ? 's' : ''} so far, best ${sc.best} of 1000 points with ${sc.stars} star${sc.stars === 1 ? '' : 's'}. Walk it again to beat it.` : `${turns} turns. It draws a picture; you find out what at the end.`}</li>
+        <li>Score: up to 700 for staying on the line, up to 300 for a brisk pace, minus 40 per wrong turn. The clock starts at the pin.</li>
+      </ul>
+      ${d != null && d > 3000 ? `<div class="note">${I.info}<span>The start is ${fmtDist(d)} away. The arrow guides you there first.</span></div>` : ''}
+      <button type="button" class="btn" data-act="startT">${sc ? 'Retrace for a better score' : 'Walk this treasure route'}</button>
+      <div class="btn-row">
+        <button type="button" class="btn secondary short" data-act="previewT">Preview</button>
+        <button type="button" class="btn secondary short" data-act="back">Back</button>
+      </div>`;
+    const take = () => { S.route = treasureRoute(t); S.graph = null; persist('route'); requestClip(); };
+    ACT.startT = () => { take(); startWalk(false); };
+    ACT.previewT = () => { take(); startWalk(true); };
+    ACT.back = () => { S.ui = 'plan'; S.selT = null; if (S.route && S.route.kind === 'treasure') { S.route = null; persist('route'); } sheet(); };
     return;
   }
 
@@ -1129,9 +1333,8 @@ function sheetInner() {
     const r = S.route, G0 = geomOf(r.latlngs, r.id);
     const dStart = S.here ? distLL(S.here, r.latlngs[0]) : null;
     const endD = distLL(r.latlngs[0], r.latlngs[r.latlngs.length - 1]);
-    const pooled = S.pool.some((x) => x.id === r.id);
     el.innerHTML = `${grab}
-      <div class="eyebrow">${r.kind === 'shape' ? 'Mystery drawing' : 'Your surprise walk'}</div>
+      <div class="eyebrow">Your surprise walk</div>
       <h1>Ready when you are</h1>
       <div class="stats">
         <div class="stat"><b>${r.km.toFixed(1)} km</b><span>distance</span></div>
@@ -1141,32 +1344,25 @@ function sheetInner() {
       <ul class="facts">
         <li>${dStart == null ? 'Starts near where you are' : dStart < 40 ? 'Starts right where you are' : `Starts ${fmtDist(dStart)} from you`}</li>
         <li>${r.closed ? 'Ends where you started' : `Ends about ${fmtDist(endD)} from the start`}</li>
-        ${r.kind === 'shape' ? '<li>Draws a picture. You find out what it is at the end.</li>' : `<li>Stays within ${fmtDist(maxReach(r))} of the start</li>`}
+        <li>Stays within ${fmtDist(maxReach(r))} of the start</li>
       </ul>
       ${dStart != null && dStart > 1500 ? `<div class="alert" role="alert">${I.warn}<span>This starts ${fmtDist(dStart)} away. Plan a new one from here?</span></div>` : ''}
       <button type="button" class="btn" data-act="start">Start walking</button>
       <div class="btn-row">
         <button type="button" class="btn secondary short" data-act="again">Another surprise</button>
-        ${pooled ? '<button type="button" class="btn secondary short" data-act="preview">Preview the walk</button>'
-          : '<button type="button" class="btn secondary short" data-act="keep">Save for later</button>'}
+        <button type="button" class="btn secondary short" data-act="preview">Preview</button>
       </div>
-      <div class="btn-row">
-        ${pooled ? '' : '<button type="button" class="btn text" data-act="preview" style="min-height:40px;font-size:14px">Preview the walk</button>'}
-        <button type="button" class="btn text" data-act="settings" style="min-height:40px;font-size:14px">${pooled ? 'Back to the list' : 'Change length or loop'}</button>
-      </div>`;
-    ACT.start = () => { if (bg && S.precalc) { bg.postMessage({ type: 'stopPrecalc' }); S.precalc = false; } startWalk(false); };
-    ACT.preview = () => { if (bg && S.precalc) { bg.postMessage({ type: 'stopPrecalc' }); S.precalc = false; } startWalk(true); };
+      <button type="button" class="btn text" data-act="settings" style="min-height:40px;font-size:14px">Change length or loop</button>`;
+    ACT.start = () => startWalk(false);
+    ACT.preview = () => startWalk(true);
     ACT.again = () => surprise();
-    ACT.keep = () => { if (!S.pool.some((x) => x.id === r.id)) { S.pool.push(r); persist('pool'); updateBadge(); } toast('Saved for later. Find it under the button at the top.'); sheet(); };
-    ACT.settings = () => { S.ui = pooled ? 'pool' : 'plan'; sheet(); if (startMark) { startMark.remove(); startMark = null; } if (!map) drawFallback(); };
+    ACT.settings = () => { S.ui = 'plan'; sheet(); if (startMark) { startMark.remove(); startMark = null; } if (!map) drawFallback(); };
     return;
   }
 
   const showInstall = !isStandalone() && !S.settings.hideInstall && (installPrompt || isIOS());
   el.innerHTML = `${grab}
     <h1>Walk a surprise</h1>
-    <p class="sub">Pick a length. We plan a walk from where you are, and you can save any walk you finish.</p>
-    ${streakNudge()}
     <div id="poolLine">${poolLineHtml()}</div>
     ${S.ui === 'error' && S.err ? `<div class="alert" role="alert">${I.warn}<span>${esc(S.err)}</span></div>` : ''}
     <div class="stack">
@@ -1183,25 +1379,13 @@ function sheetInner() {
     <div class="small" id="locLine" ${S.here || S.locErr ? 'hidden' : ''}>Finding your location…</div>
     ${showInstall ? `<div class="note">${I.info}<span class="grow">${installPrompt ? 'Pin Shape Walk to your home screen.' : 'To pin it: tap Share, then “Add to Home Screen”.'}</span>${installPrompt ? '<button type="button" class="mini fill" data-act="install">Install</button>' : ''}<button type="button" class="mini" data-act="hideInstall" aria-label="Hide this tip">OK</button></div>` : ''}
     ${S.locErr === 1 ? '<button type="button" class="btn" data-act="retryLoc">Try again</button>'
-      : `<button type="button" class="btn" data-act="surprise" ${S.here ? '' : 'disabled'}>${S.here ? (S.ui === 'error' ? 'Try again' : 'Surprise me') : 'Finding you…'}</button>`}
-    ${S.hood ? `<div class="hoodrow">
-        <span class="grow stack" style="gap:2px"><b>${esc(S.hood.name)}</b><span class="small">Neighbourhood map · 20 × 20 km · saved ${fmtDate(S.hood.created)}</span></span>
-        <button type="button" class="mini" data-act="area">Move</button>
-        <button type="button" class="mini" data-act="delHood">Remove</button>
-      </div>`
-      : `<button type="button" class="hoodbtn" data-act="area"><span class="stack" style="gap:2px;text-align:left"><b>Download local map</b><span class="small">Mystery drawings ready each time you open the app, and walks without signal</span></span>${I.chev}</button>`}`;
+      : `<button type="button" class="btn" data-act="surprise" ${S.here ? '' : 'disabled'}>${S.here ? (S.ui === 'error' ? 'Try again' : 'Surprise me') : 'Finding you…'}</button>`}`;
   ACT.surprise = () => surprise();
-  ACT.area = () => enterArea();
-  ACT.delHood = (b) => {
-    if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Tap to confirm'; return; }
-    if (bg) bg.postMessage({ type: 'deleteHood' });
-    S.hood = null; persist('hood'); S.precalc = false; sheet(); toast('Neighbourhood map removed from this phone.');
-  };
   ACT.retryLoc = () => { toast('Asking for your location…'); locAskAgain(); };
   ACT.install = async () => { if (!installPrompt) return; installPrompt.prompt(); try { await installPrompt.userChoice; } catch {} installPrompt = null; sheet(); };
   ACT.hideInstall = () => { S.settings.hideInstall = true; persist('settings'); sheet(); };
-  INPUT.len = (inp) => { S.plan.km = +inp.value; $('#kmVal').textContent = S.plan.km.toFixed(1) + ' km'; $('#kmTime').textContent = `About ${fmtDur(routeMins(S.plan.km))} at walking pace.`; persist('plan'); restartPrecalc(); };
-  INPUT['loop:change'] = (inp) => { S.plan.loop = inp.checked; $('#loopSub').textContent = S.plan.loop ? 'The route comes back to you.' : 'The route ends somewhere else, so plan your way home.'; persist('plan'); restartPrecalc(); };
+  INPUT.len = (inp) => { S.plan.km = +inp.value; $('#kmVal').textContent = S.plan.km.toFixed(1) + ' km'; $('#kmTime').textContent = `About ${fmtDur(routeMins(S.plan.km))} at walking pace.`; persist('plan'); };
+  INPUT['loop:change'] = (inp) => { S.plan.loop = inp.checked; $('#loopSub').textContent = S.plan.loop ? 'The route comes back to you.' : 'The route ends somewhere else, so plan your way home.'; persist('plan'); };
 }
 function updateWork() {
   if (current !== 'home' || S.ui !== 'working') return;
@@ -1275,7 +1459,7 @@ function updateWalk() {
   if (current !== 'walk' || !W || !G) return;
   const nt = nextTurn();
   const nTurns = G.turns.length, passed = nt ? nt.i : nTurns;
-  $('#wHead').textContent = `${W.kind === 'walk' ? 'Surprise walk' : 'Mystery'} · ${W.detour && W.detour.approach ? 'head to the start' : nt ? `turn ${passed + 1} of ${nTurns}` : 'last stretch'}${W.sim ? ' · preview' : ''}`;
+  $('#wHead').textContent = `${W.kind === 'walk' ? 'Surprise walk' : W.kind === 'treasure' ? 'Treasure' : 'Mystery'} · ${W.detour && W.detour.approach ? (W.kind === 'treasure' ? 'head to the pin' : 'head to the start') : nt ? `turn ${passed + 1} of ${nTurns}` : 'last stretch'}${W.sim ? ' · preview' : ''}`;
   const frac = clamp(W.s / G.total, 0, 1);
   $('#wBar i').style.width = (frac * 100).toFixed(1) + '%';
   $('#wBar').setAttribute('aria-label', Math.round(frac * 100) + ' percent of the route walked');
@@ -1291,7 +1475,7 @@ function updateWalk() {
   } else if (W.detour) {
     const p = G.P.fwd(W.fix), dd = Math.hypot(p[0] - W.detour.x, p[1] - W.detour.y);
     big = fmtDist(dd);
-    then = W.detour.approach ? 'to the start of the drawing' : W.detour.blocked ? 'find a way around to where the drawing carries on' : 'to where you rejoin the drawing';
+    then = W.detour.approach ? (W.kind === 'treasure' ? 'to the treasure pin, where the clock starts' : 'to the start of the drawing') : W.detour.blocked ? 'find a way around to where the drawing carries on' : 'to where you rejoin the drawing';
   } else if (nt) { big = fmtDist(nt.t.s - W.s); then = 'then ' + turnText(nt.t); }
   else { big = fmtDist(G.total - W.s); then = 'to the finish'; }
   if (W.weak && !alertMsg && W.fix) alertMsg = 'Weak GPS signal. Keep walking; the arrow catches up when the signal does.';
@@ -1373,7 +1557,9 @@ function migrateLog() {
   checkMilestones(true);
 }
 function logEntry(r) {
-  return { id: r.id, date: r.date, km: +(r.walkedKm > 0.05 ? r.walkedKm : r.plannedKm).toFixed(2), kind: r.kind, name: r.name, like: r.like || null, stars: r.stars, closed: !!r.closed };
+  const e = { id: r.id, date: r.date, km: +(r.walkedKm > 0.05 ? r.walkedKm : r.plannedKm).toFixed(2), kind: r.kind, name: r.name, like: r.like || null, stars: r.stars, closed: !!r.closed };
+  if (r.kind === 'treasure') { e.tid = r.routeId; e.score = r.score || 0; }
+  return e;
 }
 function progressStats() {
   const L = S.log || [];
@@ -1391,14 +1577,20 @@ function progressStats() {
     run = prev && Math.round((t - prev) / 864e5) === 1 ? run + 1 : 1;
     best = Math.max(best, run); prev = t;
   }
-  const shapes = new Set(L.filter((e) => e.kind === 'shape').map((e) => e.name));
+  const drawn = L.filter((e) => e.kind === 'shape' || e.kind === 'treasure');
+  const shapes = new Set(drawn.map((e) => e.name));
+  const tre = L.filter((e) => e.kind === 'treasure');
+  const tDays = new Map();
+  for (const e of tre) { const k = dayKey(e.date); tDays.set(k, Math.max(tDays.get(k) || 0, e.score || 0)); }
   const regular = new Set(ALL_SHAPES());
   return {
     walks: L.length,
     surprise: L.filter((e) => e.kind === 'walk').length,
     mystery: L.filter((e) => e.kind === 'shape').length,
     collected: [...shapes].filter((n) => regular.has(n)).length, shapes,
-    mystery3: L.filter((e) => e.kind === 'shape' && e.stars === 3).length,
+    mystery3: drawn.filter((e) => e.stars === 3).length,
+    treasureRuns: tre.length, treasuresFound: new Set(tre.map((e) => e.tid)).size,
+    topScore: tre.reduce((a, e) => Math.max(a, e.score || 0), 0), tDays,
     threeStars: L.filter((e) => e.stars === 3).length,
     km: L.reduce((a, e) => a + e.km, 0),
     days, cur, best, walkedToday: has(today),
@@ -1409,7 +1601,9 @@ const MILESTONES = [
   { id: 'surprise-1', face: 'S1', title: 'Surprise!', desc: 'Finish a surprise walk.', goal: (s) => [s.surprise, 1] },
   { id: 'surprise-5', face: 'S5', title: 'Up for anything', desc: 'Finish 5 surprise walks.', goal: (s) => [s.surprise, 5] },
   { id: 'surprise-25', face: 'S25', title: 'Surprise regular', desc: 'Finish 25 surprise walks.', goal: (s) => [s.surprise, 25] },
-  { id: 'mystery-1', face: '?', title: 'Mystery solved', desc: 'Reveal your first mystery drawing.', goal: (s) => [s.mystery, 1] },
+  { id: 'treasure-1', face: '★', title: 'Treasure hunter', desc: 'Complete your first treasure route.', goal: (s) => [s.treasuresFound, 1] },
+  { id: 'treasure-5', face: '★5', title: 'Treasure map', desc: 'Complete 5 different treasure routes.', goal: (s) => [s.treasuresFound, 5] },
+  { id: 'score-900', face: '900', title: 'High scorer', desc: 'Score 900 or more on a treasure route.', goal: (s) => [s.topScore, 900] },
   { id: 'collect-5', face: '×5', title: 'Collector', desc: 'Collect 5 different drawings.', goal: (s) => [s.collected, 5] },
   { id: 'collect-all', face: 'ALL', title: 'Full set', desc: 'Collect every drawing.', goal: (s) => [s.collected, ALL_SHAPES().length] },
   { id: 'perfect', face: '3★', title: 'Right on the line', desc: 'Get three stars on a walk.', goal: (s) => [s.threeStars, 1] },
@@ -1420,18 +1614,19 @@ const MILESTONES = [
   { id: 'km-42', face: '42K', title: 'Marathon', desc: 'Walk 42.2 km in total.', goal: (s) => [s.km, 42.195] },
   { id: 'km-100', face: '100K', title: 'Century', desc: 'Walk 100 km in total.', goal: (s) => [s.km, 100] },
 ];
-// Special drawings: each unlocked by a milestone, then it can turn up as a mystery drawing (loops only).
+// Special drawings: each unlocked by a milestone; then a treasure route in its shape is hidden in your local map.
 const SPECIALS = [
   { name: 'Owl', rule: 'Walk 3 days in a row.', test: (s) => [s.best, 3] },
   { name: 'Crown', rule: 'Finish 10 walks.', test: (s) => [s.walks, 10] },
   { name: 'Whale', rule: 'Walk 7 days in a row.', test: (s) => [s.best, 7] },
   { name: 'Butterfly', rule: 'Finish 10 surprise walks.', test: (s) => [s.surprise, 10] },
-  { name: 'Diamond', rule: 'Get three stars on 5 mystery drawings.', test: (s) => [s.mystery3, 5] },
+  { name: 'Diamond', rule: 'Get three stars on 5 treasure routes.', test: (s) => [s.mystery3, 5] },
 ];
+const LEGACY_BADGES = { 'mystery-1': { id: 'mystery-1', face: '?', title: 'Mystery solved', desc: 'Revealed a mystery drawing.' } };
 const unlockedSpecials = () => SPECIALS.filter((x) => S.badges['special-' + x.name]).map((x) => x.name);
 function badgeInfo(id) {
-  if (id.startsWith('special-')) { const n = id.slice(8); return { id, face: '★', special: n, title: `${cap(NOUN[n] || n)} unlocked`, desc: 'A special drawing. It can now turn up in your mystery drawings on loop walks.' }; }
-  const m = MILESTONES.find((x) => x.id === id);
+  if (id.startsWith('special-')) { const n = id.slice(8); return { id, face: '★', special: n, title: `${cap(NOUN[n] || n)} unlocked`, desc: 'A special drawing. A treasure route in its shape is now hidden in your local map.' }; }
+  const m = MILESTONES.find((x) => x.id === id) || LEGACY_BADGES[id];
   if (m) return m;
   const n = +id.split('-')[1];
   return { id, face: String(n), title: `Walk number ${n}`, desc: 'Every tenth walk gets a party.', tenth: n };
@@ -1452,7 +1647,7 @@ function nextUp(s) {
   for (const m of MILESTONES) {
     if (S.badges[m.id]) continue;
     const [v, goal] = m.goal(s);
-    const unit = m.id.startsWith('km') ? 'km' : m.id.startsWith('streak') ? 'day' : m.id.startsWith('collect') ? 'drawing' : m.id.startsWith('surprise') ? 'surprise walk' : m.id === 'perfect' ? 'three-star walk' : 'walk';
+    const unit = m.id.startsWith('km') ? 'km' : m.id.startsWith('streak') ? 'day' : m.id.startsWith('collect') ? 'drawing' : m.id.startsWith('surprise') ? 'surprise walk' : m.id === 'perfect' ? 'three-star walk' : m.id.startsWith('treasure') ? 'treasure route' : m.id === 'score-900' ? 'point' : 'walk';
     opts.push({ face: m.face, title: m.title, left: goal - v, unit, frac: goal ? Math.min(1, v / goal) : 0 });
   }
   opts.sort((a, b) => b.frac - a.frac);
@@ -1520,7 +1715,11 @@ function confetti(cv) {
   requestAnimationFrame(frame);
 }
 
-/* ---------- Progress screen: calendar, streak, milestones, collection ---------- */
+/* ---------- Walk calendar: streak, calendar (treasure days get stars), milestones ---------- */
+const STAR_PATH = 'M12 2l3 7h7l-5.5 4.5 2 7.5L12 17l-6.5 4 2-7.5L2 9h7z';
+const starIcon = (fill = 'currentColor', size = 14) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${STAR_PATH}" fill="${fill}" stroke="${fill}" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+const screenHead = (title, sub) => `<div class="topbar" style="min-height:0"><a href="#home" class="back">${I.back}Map</a></div>
+  <div class="stack" style="margin-top:-12px"><h1>${title}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div>`;
 views.progress = () => {
   migrateLog();
   const s = progressStats();
@@ -1529,27 +1728,26 @@ views.progress = () => {
   const first = new Date(m[0], m[1], 1), dim = new Date(m[0], m[1] + 1, 0).getDate();
   const lead = (first.getDay() + 6) % 7; // weeks start on Monday
   const todayK = dayKey(now);
-  const monthWalks = [...s.days.entries()].filter(([k]) => k.startsWith(`${m[0]}-${String(m[1] + 1).padStart(2, '0')}`));
-  const sel = S.calDay && S.calDay.startsWith(`${m[0]}-${String(m[1] + 1).padStart(2, '0')}`) ? S.calDay : null;
+  const mk = `${m[0]}-${String(m[1] + 1).padStart(2, '0')}`;
+  const monthWalks = [...s.days.keys()].filter((k) => k.startsWith(mk));
+  const monthStars = [...s.tDays.keys()].filter((k) => k.startsWith(mk));
+  const sel = S.calDay && S.calDay.startsWith(mk) ? S.calDay : null;
   const cells = [];
   for (let i = 0; i < lead; i++) cells.push('<span class="cday empty" aria-hidden="true"></span>');
   for (let d = 1; d <= dim; d++) {
-    const k = `${m[0]}-${String(m[1] + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    const n = s.days.get(k) || 0, future = k > todayK;
-    const label = new Date(m[0], m[1], d).toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) + (n ? `, ${n} walk${n > 1 ? 's' : ''}` : ', no walk');
-    cells.push(`<button type="button" class="cday${n ? ' on' : ''}${k === todayK ? ' today' : ''}${future ? ' future' : ''}${k === sel ? ' sel' : ''}" data-act="day" data-k="${k}" aria-label="${esc(label)}" ${future ? 'disabled' : ''}>${d}${n > 1 ? `<i>${n}</i>` : ''}</button>`);
+    const k = `${mk}-${String(d).padStart(2, '0')}`;
+    const n = s.days.get(k) || 0, star = s.tDays.has(k), future = k > todayK;
+    const label = new Date(m[0], m[1], d).toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) + (n ? `, ${n} walk${n > 1 ? 's' : ''}` : ', no walk') + (star ? `, treasure route, best ${s.tDays.get(k)} points` : '');
+    cells.push(`<button type="button" class="cday${n ? ' on' : ''}${star ? ' star' : ''}${k === todayK ? ' today' : ''}${future ? ' future' : ''}${k === sel ? ' sel' : ''}" data-act="day" data-k="${k}" aria-label="${esc(label)}" ${future ? 'disabled' : ''}>${star ? `<span class="cstar">${starIcon('#F2C14E', 26)}</span>` : ''}<span class="dn">${d}</span>${n > 1 ? `<i>${n}</i>` : ''}</button>`);
   }
   const dayList = sel ? (S.log || []).filter((e) => dayKey(e.date) === sel) : [];
   const nx = nextUp(s);
   const earned = Object.keys(S.badges).filter((k) => k.startsWith('walk-')).map((k) => +k.split('-')[1]).sort((a, b) => a - b);
-  const canPrev = true, canNext = m[0] < now.getFullYear() || (m[0] === now.getFullYear() && m[1] < now.getMonth());
+  const canNext = m[0] < now.getFullYear() || (m[0] === now.getFullYear() && m[1] < now.getMonth());
+  const legacy = Object.keys(S.badges).filter((k) => LEGACY_BADGES[k]);
   app.innerHTML = `
   <div class="screen roomy" style="gap:18px">
-    <div class="topbar" style="min-height:0"><div class="eyebrow">Shape Walk</div><a href="#home" style="font-size:15px;font-weight:500;min-height:44px;display:inline-flex;align-items:center">Map</a></div>
-    <div class="stack" style="margin-top:-12px">
-      <h1>Your progress</h1>
-      <p class="sub">${s.walks ? `${s.walks} walk${s.walks > 1 ? 's' : ''}, ${s.km.toFixed(1)} km, ${s.collected} of ${ALL_SHAPES().length} drawings collected.` : 'Finish a walk and it starts filling in here.'}</p>
-    </div>
+    ${screenHead('Walk calendar', s.walks ? `${s.walks} walk${s.walks > 1 ? 's' : ''}, ${s.km.toFixed(1)} km${s.treasuresFound ? `, ${s.treasuresFound} treasure route${s.treasuresFound > 1 ? 's' : ''} found` : ''}.` : 'Finish a walk and it starts filling in here.')}
     <div class="streak">
       <span class="flame${s.cur ? ' lit' : ''}">${FLAME}</span>
       <span class="grow stack" style="gap:2px"><b>${s.cur ? `${s.cur}-day streak` : 'No streak yet'}</b>
@@ -1565,191 +1763,274 @@ views.progress = () => {
     </div>
     <section class="card cal" aria-labelledby="calH">
       <div class="row" style="justify-content:space-between">
-        <button type="button" class="calnav" data-act="mon" data-d="-1" aria-label="Previous month" ${canPrev ? '' : 'disabled'}>${I.back}</button>
+        <button type="button" class="calnav" data-act="mon" data-d="-1" aria-label="Previous month">${I.back}</button>
         <h2 id="calH" style="font:700 17px var(--f-display)">${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2>
         <button type="button" class="calnav" data-act="mon" data-d="1" aria-label="Next month" ${canNext ? '' : 'disabled'} style="transform:scaleX(-1)">${I.back}</button>
       </div>
       <div class="cgrid wk" aria-hidden="true">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => `<span>${x}</span>`).join('')}</div>
       <div class="cgrid">${cells.join('')}</div>
-      <p class="small" style="margin:0">${monthWalks.length ? `Walked on ${monthWalks.length} day${monthWalks.length > 1 ? 's' : ''} this month.` : 'No walks this month yet.'} Tap a day to see its walks.</p>
+      <div class="legend" aria-hidden="true"><span><i class="lg-walk"></i>Walked</span><span>${starIcon('#F2C14E', 16)}Treasure route</span></div>
+      <p class="small" style="margin:0">${monthWalks.length ? `Walked on ${monthWalks.length} day${monthWalks.length > 1 ? 's' : ''} this month${monthStars.length ? `, ${monthStars.length} with a treasure route` : ''}.` : 'No walks this month yet.'} Tap a day to see its walks.</p>
       ${sel ? `<div class="daylist"><b>${new Date(sel + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</b>
-        ${dayList.length ? dayList.map((e) => { const saved = S.saved.some((r) => r.id === e.id); const t = e.kind === 'walk' ? `${e.km.toFixed(1)} km ${e.closed ? 'loop' : 'walk'}` : cap(e.like || e.name); return `<${saved ? `a href="#result/${e.id}"` : 'div'} class="drow"><span>${esc(t)}</span>${starsSvg(e.stars, { w: 56, h: 16 })}</${saved ? 'a' : 'div'}>`; }).join('') : '<span class="small">No walk that day.</span>'}</div>` : ''}
+        ${dayList.length ? dayList.map((e) => {
+          const saved = S.saved.some((r) => r.id === e.id);
+          const t = e.kind === 'treasure' ? `${cap(NOUN[e.name] || e.name)} treasure · ${e.score} pts` : e.kind === 'walk' ? `${e.km.toFixed(1)} km ${e.closed ? 'loop' : 'walk'}` : cap(e.like || e.name);
+          return `<${saved ? `a href="#result/${e.id}"` : 'div'} class="drow${e.kind === 'treasure' ? ' tr' : ''}"><span>${e.kind === 'treasure' ? starIcon('#D9480F', 14) + ' ' : ''}${esc(t)}</span>${starsSvg(e.stars, { w: 56, h: 16 })}</${saved ? 'a' : 'div'}>`;
+        }).join('') : '<span class="small">No walk that day.</span>'}</div>` : ''}
     </section>
     <section class="stack-8" aria-labelledby="msH">
       <h2 id="msH">Milestones</h2>
       <div class="badges">
         <div class="badge${earned.length ? ' on' : ''}">${badgeSvg(earned.length ? String(earned[earned.length - 1]) : '10', !!earned.length)}<b>Every 10th walk</b><span>${earned.length ? `${earned.length} so far · next at ${(Math.floor(s.walks / 10) + 1) * 10}` : `${10 - s.walks} to go`}</span></div>
         ${MILESTONES.map((mm) => { const on = !!S.badges[mm.id]; const [v, g] = mm.goal(s); return `<div class="badge${on ? ' on' : ''}">${badgeSvg(mm.face, on)}<b>${esc(mm.title)}</b><span>${on ? 'Earned ' + fmtDate(S.badges[mm.id]) : esc(mm.desc)}</span>${on ? '' : `<span class="progress tiny"><i style="width:${Math.round(Math.min(1, v / g) * 100)}%"></i></span>`}</div>`; }).join('')}
+        ${legacy.map((id) => { const b = LEGACY_BADGES[id]; return `<div class="badge on">${badgeSvg(b.face, true)}<b>${esc(b.title)}</b><span>Earned ${fmtDate(S.badges[id])}</span></div>`; }).join('')}
       </div>
+    </section>
+    <a class="btn secondary" href="#drawings">Unlocked drawings</a>
+    <a class="btn" href="#home">Back to the map</a>
+  </div>`;
+  ACT.mon = (b) => { const d = +b.dataset.d; const t = new Date(m[0], m[1] + d, 1); S.calMonth = [t.getFullYear(), t.getMonth()]; views.progress(); };
+  ACT.day = (b) => { S.calDay = S.calDay === b.dataset.k ? null : b.dataset.k; views.progress(); };
+};
+
+/* ---------- Unlocked drawings: treasure routes, collection, specials ---------- */
+views.drawings = () => {
+  migrateLog();
+  const s = progressStats();
+  if (!S.seen.drawings) { S.seen.drawings = true; persist('seen'); }
+  const list = S.treasures.slice().sort((a, b) => (S.here ? distLL(S.here, a.latlngs[0]) - distLL(S.here, b.latlngs[0]) : 0));
+  const found = list.filter((t) => S.scores[t.id]);
+  app.innerHTML = `
+  <div class="screen roomy" style="gap:18px">
+    ${screenHead('Unlocked drawings', `${s.collected} of ${ALL_SHAPES().length} drawings collected · ${unlockedSpecials().length} of ${SPECIALS.length} specials unlocked.`)}
+    <section class="stack-8" aria-labelledby="trH">
+      <h2 id="trH">Treasure routes${S.hood ? ` · ${found.length} of ${list.length} found` : ''}</h2>
+      ${!S.hood ? `<p class="small" style="margin:0">Download a local map (10 × 10 km) and Shape Walk hides treasure routes in it: pictures fitted to your real streets. Their starting points show as pins on the map.</p>
+          <button type="button" class="btn secondary" data-act="getMap">Download a local map</button>`
+        : !list.length ? `<p class="small" style="margin:0">${S.treasureJob ? 'Hiding treasure routes in your local map…' : 'No treasure routes yet. They appear while Shape Walk is open.'}</p>`
+        : `<p class="small" style="margin:0">Walk one to reveal its picture. Walk it again any time to beat your best score.</p>
+          <ol class="list">${list.map((t) => {
+            const sc = S.scores[t.id], d = S.here ? distLL(S.here, t.latlngs[0]) : null;
+            return `<li class="tcard${sc ? ' found' : ''}">
+              <span class="ticon">${sc ? shapeSvg(t.name, true).replace('width="56" height="56"', 'width="44" height="44"') : '<span class="q">?</span>'}</span>
+              <span class="txt"><b>${sc ? esc(cap(NOUN[t.name] || t.name)) + ' treasure' : t.special ? 'Special treasure route' : 'Hidden treasure route'}</b>
+                <span>${t.km.toFixed(1)} km loop${d == null ? '' : ' · starts ' + fmtDist(d) + ' away'}</span>
+                ${sc ? `<span class="best">${starsSvg(sc.stars, { w: 48, h: 14, label: false })} Best ${sc.best} pts · ${sc.runs} run${sc.runs > 1 ? 's' : ''}</span>` : ''}</span>
+              <button type="button" class="mini fill" data-act="walkT" data-id="${t.id}">${sc ? 'Retrace' : 'Walk'}</button>
+            </li>`; }).join('')}</ol>`}
     </section>
     <section class="stack-8" aria-labelledby="colH">
       <h2 id="colH">Drawing collection · ${s.collected} of ${ALL_SHAPES().length}</h2>
-      <p class="small" style="margin:0">Walk mystery drawings to fill it in. Download your local map to get them.</p>
+      <p class="small" style="margin:0">Complete treasure routes to fill it in.</p>
       <div class="collection">${ALL_SHAPES().map((n) => `<div class="cshape${s.shapes.has(n) ? ' on' : ''}">${shapeSvg(n, s.shapes.has(n))}<span>${s.shapes.has(n) ? esc(cap(NOUN[n] || n)) : '???'}</span></div>`).join('')}</div>
     </section>
     <section class="stack-8" aria-labelledby="spH">
       <h2 id="spH">Special drawings · ${unlockedSpecials().length} of ${SPECIALS.length} unlocked</h2>
-      <p class="small" style="margin:0">Unlock one with a milestone, then find it as a mystery drawing on a loop walk.</p>
+      <p class="small" style="margin:0">Unlock one with a milestone. A treasure route in its shape is then hidden in your local map.</p>
       <div class="collection specials">${SPECIALS.map((sp) => { const on = !!S.badges['special-' + sp.name], walked = s.shapes.has(sp.name); const [v, g] = sp.test(s);
         return `<div class="cshape special${on ? ' on' : ''}">${on ? shapeSvg(sp.name, true) : `<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><rect x="20" y="28" width="24" height="20" rx="4" fill="${C.line}"/><path d="M25 28v-5a7 7 0 0114 0v5" fill="none" stroke="${C.line}" stroke-width="4"/></svg>`}
-          <span>${on ? esc(cap(NOUN[sp.name])) + (walked ? ' · drawn' : ' · not drawn yet') : esc(sp.rule)}</span>${on ? '' : `<span class="progress tiny"><i style="width:${Math.round(Math.min(1, v / g) * 100)}%"></i></span>`}</div>`; }).join('')}</div>
+          <span>${on ? esc(cap(NOUN[sp.name])) + (walked ? ' · found' : ' · hidden on your map') : esc(sp.rule)}</span>${on ? '' : `<span class="progress tiny"><i style="width:${Math.round(Math.min(1, v / g) * 100)}%"></i></span>`}</div>`; }).join('')}</div>
     </section>
-    ${accountCardHtml()}
-    <a class="btn secondary" href="#saved">Your saved drawings${S.saved.length ? ' · ' + S.saved.length : ''}</a>
-    <a class="btn" href="#home">Walk a new surprise</a>
+    <a class="btn" href="#home">Back to the map</a>
   </div>`;
-  ACT.mon = (b) => { const d = +b.dataset.d; const t = new Date(m[0], m[1] + d, 1); S.calMonth = [t.getFullYear(), t.getMonth()]; views.progress(); };
-  ACT.day = (b) => { S.calDay = S.calDay === b.dataset.k ? null : b.dataset.k; views.progress(); };
-  ACT.signGoogle = () => doSignIn('google'); ACT.signApple = () => doSignIn('apple');
+  ACT.walkT = (b) => { S.selT = b.dataset.id; S.ui = 'treasure'; go('home'); };
+  ACT.getMap = () => { go('home'); setTimeout(enterArea, 300); };
 };
+views.treasure = (id) => { if (S.treasures.some((t) => t.id === id)) { S.selT = id; S.ui = 'treasure'; } go('home'); };
 
 /* =========================================================
-   Account (optional): sign in, keep your data, community
+   Accounts: built-in sign-in (server.py + shapewalk.db), sync, community
    ========================================================= */
-const Cloud = window.ShapeCloud || { configured: () => false, appleEnabled: () => false };
+const API = window.ShapeAPI;
 let syncT = null;
-const cloudOn = () => !!(Cloud.configured() && S.account);
-function initAccount() {
-  if (!Cloud.configured()) return;
-  Cloud.onUser(async (u) => {
-    const was = S.account && S.account.uid;
-    S.account = u ? { uid: u.uid, name: u.displayName || '', email: u.email || '', provider: ((u.providerData || [])[0] || {}).providerId || '' } : null;
-    if (u && u.uid !== was) await pullAndMerge();
-    refreshAccountViews();
-  });
-  Cloud.init().then(() => { const e = Cloud.takeRedirectError && Cloud.takeRedirectError(); if (e) toast(signInError(e)); }).catch(() => {});
+const cloudOn = () => !!(S.account && API && SESSION && !SESSION.local);
+const cleanName = (n) => String(n || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 30);
+
+function saveSession(user, token, local) {
+  try { localStorage.setItem('sw.session', JSON.stringify({ user, token: token || null, local: !!local })); } catch {}
 }
-/** Combine what this phone has with what the account has. Nothing is thrown away on either side. */
+function signOutLocal() { try { localStorage.removeItem('sw.session'); } catch {} }
+
+/** First screen when nobody is signed in on this phone. */
+views.login = () => {
+  const mode = S.loginMode || 'signin';
+  app.innerHTML = `
+  <div class="screen roomy login">
+    <div class="login-hero">
+      <svg viewBox="0 0 300 220" aria-hidden="true"><path d="M20 200H60V160H80V140H100V120H120V140H140V120H160V140H180V80H200V40H220V20H240V40H280V80H240V100H280V120H220V220" fill="none" stroke="#D9480F" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/><circle cx="20" cy="200" r="9" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="5"/></svg>
+    </div>
+    <div class="stack" style="gap:6px">
+      <div class="eyebrow">Shape Walk</div>
+      <h1 class="xl">${mode === 'signin' ? 'Welcome back' : 'Make your walker account'}</h1>
+      <p class="sub">${mode === 'signin' ? 'Sign in to pick up your walks, calendar and treasures.' : 'Your walks, calendar, treasures and scores are kept with your account, on any phone.'}</p>
+    </div>
+    <div class="seg" role="tablist" aria-label="Sign in or create an account">
+      <button type="button" role="tab" data-act="mode" data-m="signin" aria-pressed="${mode === 'signin'}" aria-selected="${mode === 'signin'}">Sign in</button>
+      <button type="button" role="tab" data-act="mode" data-m="register" aria-pressed="${mode === 'register'}" aria-selected="${mode === 'register'}">Create account</button>
+    </div>
+    <form class="stack-8" id="authForm" novalidate>
+      <label class="lbl" for="uname">Username</label>
+      <input id="uname" class="input" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24" placeholder="e.g. alex.walks" required>
+      ${mode === 'register' ? `<label class="lbl" for="dname2">Display name <span class="opt">(shown to others if you share)</span></label>
+      <input id="dname2" class="input" type="text" autocomplete="nickname" maxlength="30" placeholder="e.g. Alex">` : ''}
+      <label class="lbl" for="pw">Password</label>
+      <input id="pw" class="input" type="password" autocomplete="${mode === 'signin' ? 'current-password' : 'new-password'}" minlength="8" required>
+      ${mode === 'register' ? '<div class="small">At least 8 characters. Usernames use letters, numbers, dots, dashes or underscores.</div>' : ''}
+      <div class="alert" id="authErr" role="alert" hidden>${I.warn}<span></span></div>
+      <button type="submit" class="btn" id="authGo">${mode === 'signin' ? 'Sign in' : 'Create account'}</button>
+    </form>
+    <div id="noServer"></div>
+  </div>`;
+  const err = (m) => { const a = $('#authErr'); a.hidden = !m; a.querySelector('span').textContent = m || ''; };
+  ACT.mode = (b) => { S.loginMode = b.dataset.m; views.login(); };
+  ACT.localOnly = () => { saveSession({ id: 'local', username: 'local', name: 'You' }, null, true); location.hash = 'home'; location.reload(); };
+  $('#authForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const u = $('#uname').value.trim().toLowerCase(), p = $('#pw').value;
+    if (!u || !p) { err('Fill in your username and password.'); return; }
+    const btn = $('#authGo'); btn.disabled = true; btn.textContent = mode === 'signin' ? 'Signing in…' : 'Creating…'; err('');
+    try {
+      const r = mode === 'signin' ? await API.login(u, p) : await API.register(u, p, cleanName($('#dname2') && $('#dname2').value) || u);
+      saveSession(r.user, r.token, false);
+      location.hash = 'home'; location.reload(); // loads this person's own space on the phone
+    } catch (ex) {
+      btn.disabled = false; btn.textContent = mode === 'signin' ? 'Sign in' : 'Create account';
+      if (ex.message === 'no-server') showNoServer(); else err(ex.message);
+    }
+  });
+  API.probe().then((st) => { if (st === 'no' && current === 'login') showNoServer(); });
+};
+function showNoServer() {
+  const box = $('#noServer'); if (!box) return;
+  box.innerHTML = `<div class="note">${I.info}<span class="grow">This copy of Shape Walk is running without its account server (server.py), so there's nowhere to keep accounts. You can still use it on this phone.</span></div>
+    <button type="button" class="btn secondary" data-act="localOnly" style="margin-top:8px">Use on this phone only</button>`;
+}
+
+/** At start-up: check the saved session is still good; pull this person's data. */
+function initAccount() {
+  if (!cloudOn()) return;
+  if (!navigator.onLine) return; // keep working offline with what's on the phone
+  API.me().then((r) => {
+    S.account = r.user;
+    saveSession(r.user, SESSION.token, false);
+    pullAndMerge();
+  }).catch((e) => {
+    if (e.status === 401) { toast('Please sign in again.'); signOutLocal(); setTimeout(() => location.reload(), 1200); }
+  });
+}
+/** Combine what this phone has with what the server has. Nothing is thrown away on either side. */
 async function pullAndMerge() {
-  const uid = S.account.uid;
-  S.syncing = true; S.syncError = false; refreshAccountViews();
+  S.syncing = true; S.syncError = false;
   try {
     migrateLog();
-    const { data, walks } = await Cloud.loadMine(uid);
+    const { state, walks } = await API.getState();
     const byId = new Map((S.log || []).map((e) => [e.id, e]));
-    for (const e of (data && data.log) || []) if (!byId.has(e.id)) byId.set(e.id, e);
+    for (const e of (state && state.log) || []) if (!byId.has(e.id)) byId.set(e.id, e);
     S.log = [...byId.values()].sort((a, b) => a.date - b.date);
-    for (const [k, v] of Object.entries((data && data.badges) || {})) if (!S.badges[k] || v < S.badges[k]) S.badges[k] = v;
+    for (const [k, v] of Object.entries((state && state.badges) || {})) if (!S.badges[k] || v < S.badges[k]) S.badges[k] = v;
+    for (const [id, sc] of Object.entries((state && state.scores) || {})) {
+      const mine = S.scores[id];
+      S.scores[id] = !mine ? sc : { ...mine, best: Math.max(mine.best || 0, sc.best || 0), stars: Math.max(mine.stars || 0, sc.stars || 0), runs: Math.max(mine.runs || 0, sc.runs || 0), first: Math.min(mine.first || Infinity, sc.first || Infinity) };
+    }
     const have = new Set(S.saved.map((r) => r.id));
-    for (const r of walks) if (!have.has(r.id)) S.saved.push(r);
+    for (const r of walks || []) if (!have.has(r.id)) S.saved.push(r);
     S.saved.sort((a, b) => b.date - a.date);
-    if (data && data.social) S.social = { ...S.social, ...data.social };
-    if (!S.social.name) S.social.name = cleanName((S.account.name || '').split(' ')[0]) || 'Walker';
-    persist('log', 'badges', 'saved', 'social');
+    if (state && state.social) S.social = { ...S.social, ...state.social };
+    if (!S.social.name) S.social.name = S.account.name || S.account.username;
+    persist('log', 'badges', 'saved', 'social', 'scores');
     checkMilestones(true);
-    const inCloud = new Set(walks.map((r) => r.id));
-    await Promise.all(S.saved.filter((r) => !inCloud.has(r.id)).map((r) => Cloud.saveWalk(uid, r).catch(() => {})));
+    const inCloud = new Set((walks || []).map((r) => r.id));
+    for (const r of S.saved.filter((x) => !inCloud.has(x.id))) await API.putWalk(r).catch(() => {});
     await pushMine(true);
     S.lastSync = Date.now();
   } catch (e) { console.error(e); S.syncError = true; }
   S.syncing = false;
+  refreshAccountViews();
 }
 function pushMine(now) {
   if (!cloudOn()) return Promise.resolve();
   clearTimeout(syncT);
   const run = async () => {
     try {
-      await Cloud.saveMine(S.account.uid, { log: S.log || [], badges: S.badges, social: S.social });
-      if (S.social.share) await Cloud.setProfile(S.account.uid, publicProfile());
-      S.lastSync = Date.now();
-    } catch (e) { console.error(e); }
+      await API.putState({ log: S.log || [], badges: S.badges, social: S.social, scores: S.scores });
+      if (S.social.share) await API.putProfile(publicProfile());
+      S.lastSync = Date.now(); S.syncError = false;
+    } catch (e) { S.syncError = true; }
   };
   if (now) return run();
   syncT = setTimeout(run, 1500);
   return Promise.resolve();
 }
-const cleanName = (n) => String(n || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 30);
+window.addEventListener('online', () => { if (cloudOn()) pushMine(true); });
 function publicProfile() {
   const s = progressStats(), lastE = (S.log || [])[S.log.length - 1];
   return { name: S.social.name, walks: s.walks, km: Math.round(s.km * 10) / 10, streak: s.cur, best: s.best, collected: s.collected,
-    specials: unlockedSpecials().length, badges: Object.keys(S.badges).length, last: lastE ? dayKey(lastE.date) : '' };
+    treasures: s.treasuresFound, last: lastE ? dayKey(lastE.date) : '' };
 }
-/** Tell the community about new milestones (only when you've switched sharing on). Never places or routes. */
+/** Tell the community about new milestones and treasures (only with sharing on). Never places or routes. */
 function shareEvents(ids, rec) {
   if (!cloudOn() || !S.social.share) return;
   const evs = (ids || []).map(badgeInfo).map((b) => ({
     kind: b.special ? 'special' : b.tenth ? 'tenth' : 'milestone',
     title: b.special ? `unlocked the special ${NOUN[b.special]}` : b.tenth ? `finished walk number ${b.tenth}` : `earned “${b.title}”`,
     face: b.special ? '' : b.face, special: b.special || '' }));
-  if (rec && rec.kind === 'shape' && SPECIAL_SHAPES[rec.name]) evs.push({ kind: 'drew', title: `drew the special ${NOUN[rec.name]}`, face: '', special: rec.name });
-  for (const ev of evs) Cloud.post(S.account.uid, { ...ev, name: S.social.name }).catch((e) => console.error(e));
+  if (rec && rec.kind === 'treasure' && rec.score != null) {
+    evs.push({ kind: 'treasure', special: rec.name, face: '',
+      title: rec.firstFind ? `found the ${NOUN[rec.name] || rec.name} treasure · ${rec.score} pts` : rec.newBest ? `beat their best on the ${NOUN[rec.name] || rec.name} treasure · ${rec.score} pts` : `retraced the ${NOUN[rec.name] || rec.name} treasure · ${rec.score} pts` });
+  }
+  for (const ev of evs) API.post({ ...ev, name: S.social.name }).catch(() => {});
 }
-function signInError(e) {
-  const c = (e && e.code) || '';
-  if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return 'Sign-in cancelled.';
-  if (c === 'auth/unauthorized-domain') return "This web address isn't on the Firebase project's list of allowed domains yet (SETUP-LOGIN.md, step 5).";
-  if (c === 'auth/operation-not-allowed') return "That sign-in method isn't switched on in the Firebase project yet (SETUP-LOGIN.md, step 3).";
-  if (c === 'auth/network-request-failed' || (e && e.message === 'sdk')) return "Couldn't reach the sign-in service. Check your connection and try again.";
-  if (c === 'auth/account-exists-with-different-credential') return 'You already signed in with the other button using this email. Use that one.';
-  return "Sign-in didn't work. Please try again.";
-}
-async function doSignIn(which) {
-  try { const u = await Cloud.signIn(which); if (u) toast('Signed in. Your walks are now kept with your account.'); }
-  catch (e) { const m = signInError(e); if (m !== 'Sign-in cancelled.') toast(m); }
+async function logOut() {
+  if (cloudOn()) { await pushMine(true); await API.logout(); }
+  signOutLocal();
+  location.hash = 'home'; location.reload();
 }
 function refreshAccountViews() { if (current === 'progress') views.progress(); else if (current === 'community') views.community(); }
 const timeAgo = (t) => { const s = (Date.now() - t) / 1000; if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + ' min ago'; if (s < 86400) return Math.floor(s / 3600) + ' h ago'; if (s < 7 * 86400) return Math.floor(s / 86400) + ' d ago'; return fmtDate(t); };
-const GOOGLE_G = '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 01-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0012 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 010-4.6V6.6h-4a12 12 0 000 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 001.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg>';
-const APPLE_A = '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px"><path fill="currentColor" d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>';
-function signInButtons() {
-  return `<button type="button" class="btn secondary authbtn" data-act="signGoogle">${GOOGLE_G}Continue with Google</button>
-    ${Cloud.appleEnabled() ? `<button type="button" class="btn authbtn apple" data-act="signApple">${APPLE_A}Continue with Apple</button>` : ''}`;
-}
-/** Small card on the Progress screen. */
-function accountCardHtml() {
-  if (!Cloud.configured()) return `<a class="hoodbtn" href="#community" style="border-style:solid"><span class="stack" style="gap:2px;text-align:left"><b>Community</b><span class="small">See what other walkers unlock</span></span>${I.chev}</a>`;
-  if (!S.account) return `<div class="card acct"><b>Keep your walks with an account</b><span class="small">Sign in to keep your calendar, milestones and saved drawings safe across phones, and to see what other walkers unlock.</span>${signInButtons()}</div>`;
-  return `<a class="hoodbtn" href="#community" style="border-style:solid"><span class="stack" style="gap:2px;text-align:left"><b>Community</b><span class="small">${S.syncing ? 'Syncing your walks…' : `Signed in as ${esc(S.social.name || S.account.email)}${S.social.share ? ' · sharing on' : ''}`}</span></span>${I.chev}</a>`;
-}
 
 /* ---------- Community screen ---------- */
 views.community = () => {
-  const head = `<div class="topbar" style="min-height:0"><a href="#progress" class="back">${I.back}Progress</a><a href="#home" style="font-size:15px;font-weight:500;min-height:44px;display:inline-flex;align-items:center">Map</a></div>
-    <div class="stack" style="margin-top:-8px"><h1>Community</h1><p class="sub">Milestones and special drawings other walkers have unlocked.</p></div>`;
-  if (!Cloud.configured()) {
+  const head = `<div class="topbar" style="min-height:0"><a href="#home" class="back">${I.back}Map</a></div>
+    <div class="stack" style="margin-top:-8px"><h1>Community</h1><p class="sub">Milestones, treasures and special drawings other walkers have found.</p></div>`;
+  if (!cloudOn()) {
     app.innerHTML = `<div class="screen roomy">${head}
-      <div class="note">${I.info}<span>Sign-in and the community aren't switched on for this copy of Shape Walk yet. Whoever runs it can turn them on by following SETUP-LOGIN.md. Until then, everything you do stays on this phone.</span></div>
-      <a class="btn push" href="#progress">Back to your progress</a></div>`;
-    return;
-  }
-  if (!S.account) {
-    app.innerHTML = `<div class="screen roomy">${head}
-      <div class="card acct"><b>Sign in to join</b>
-        <span class="small">Your walks, calendar, milestones and saved drawings are kept with your account. If you choose to share, other walkers see your display name, milestones, special drawings and totals. Never your location, routes or email.</span>
-        ${signInButtons()}</div></div>`;
-    ACT.signGoogle = () => doSignIn('google'); ACT.signApple = () => doSignIn('apple');
+      <div class="note">${I.info}<span>You're using Shape Walk on this phone only, so there's no community here. Sign in with an account to join.</span></div>
+      <button type="button" class="btn push" data-act="logOut">Sign in with an account</button></div>`;
+    ACT.logOut = logOut;
     return;
   }
   const tab = S.commTab || 'feed', board = S.boardBy || 'streak';
   app.innerHTML = `<div class="screen roomy" style="gap:16px">${head}
     <div class="card acct">
-      <div class="row"><span class="grow stack" style="gap:2px"><b>${esc(S.account.name || 'Signed in')}</b><span class="small">${esc(S.account.email)}${S.syncing ? ' · syncing…' : S.syncError ? ' · not synced yet' : S.lastSync ? ' · walks saved to your account' : ''}</span></span>
-        <button type="button" class="mini" data-act="signOut">Sign out</button></div>
-      <button type="button" class="switch" role="switch" aria-checked="${!!S.social.share}" data-act="share"><span class="stack" style="gap:2px"><span class="t">Share my achievements</span><span class="small">Others see your display name, milestones, special drawings and totals. Never your location, routes or email.</span></span><span class="knob" aria-hidden="true"></span></button>
+      <div class="row"><span class="grow stack" style="gap:2px"><b>${esc(S.account.name || S.account.username)}</b><span class="small">@${esc(S.account.username)}${S.syncing ? ' · syncing…' : S.syncError ? ' · will sync when online' : ' · saved to your account'}</span></span></div>
+      <button type="button" class="switch" role="switch" aria-checked="${!!S.social.share}" data-act="share"><span class="stack" style="gap:2px"><span class="t">Share my achievements</span><span class="small">Others see your display name, milestones, treasures and totals. Never your location, routes or password.</span></span><span class="knob" aria-hidden="true"></span></button>
       ${S.social.share ? `<div class="row"><label class="lbl" for="dname" style="flex:none">Display name</label><input id="dname" class="input" style="min-height:44px;font-size:15px" maxlength="30" value="${esc(S.social.name)}" data-enter="saveName"><button type="button" class="mini" data-act="saveName">Save</button></div>` : ''}
     </div>
     <div class="seg" role="tablist" aria-label="Community view">
       <button type="button" role="tab" data-act="tab" data-t="feed" aria-pressed="${tab === 'feed'}" aria-selected="${tab === 'feed'}">Latest</button>
       <button type="button" role="tab" data-act="tab" data-t="board" aria-pressed="${tab === 'board'}" aria-selected="${tab === 'board'}">Leaderboard</button>
     </div>
-    ${tab === 'board' ? `<div class="chips" role="group" aria-label="Rank by">${[['streak', 'Streak'], ['walks', 'Walks'], ['km', 'Distance'], ['collected', 'Drawings']].map(([k, l]) => `<button type="button" class="chip" data-act="board" data-k="${k}" aria-pressed="${board === k}">${l}</button>`).join('')}</div>` : ''}
+    ${tab === 'board' ? `<div class="chips" role="group" aria-label="Rank by">${[['streak', 'Streak'], ['treasures', 'Treasures'], ['walks', 'Walks'], ['km', 'Distance']].map(([k, l]) => `<button type="button" class="chip" data-act="board" data-k="${k}" aria-pressed="${board === k}">${l}</button>`).join('')}</div>` : ''}
     <div id="commList" class="stack-8"><div class="small row">${I.spin.replace('<svg', '<svg style="width:18px;height:18px"')}<span>Loading…</span></div></div>
-    <button type="button" class="btn text" data-act="delAcct" style="color:#B93A0A;font-size:14px;min-height:44px">Delete my account and its data</button>
+    <details class="danger"><summary>Delete my account</summary>
+      <p class="small">Removes your account and everything stored with it on the server. Walks on this phone stay until you clear the app.</p>
+      <div class="row"><input id="delPw" class="input" type="password" autocomplete="current-password" placeholder="Your password" style="min-height:44px;font-size:15px"><button type="button" class="mini" data-act="delAcct" style="border-color:#B93A0A;color:#B93A0A">Delete</button></div>
+    </details>
   </div>`;
-  ACT.signOut = async () => { await Cloud.signOut(); S.account = null; toast('Signed out. Your walks stay on this phone.'); views.community(); };
   ACT.share = async () => {
     S.social.share = !S.social.share; persist('social');
-    if (S.social.share) { if (!S.social.name) S.social.name = cleanName((S.account.name || '').split(' ')[0]) || 'Walker'; await pushMine(true); toast('Sharing on. Your next milestones will appear in Latest.'); }
-    else { await pushMine(true); Cloud.removeProfile(S.account.uid).catch(() => {}); toast('Sharing off. Your name and posts were removed from the community.'); }
+    if (S.social.share) { if (!S.social.name) S.social.name = S.account.name || S.account.username; await pushMine(true); toast('Sharing on. Your next milestones and treasures will appear in Latest.'); }
+    else { await pushMine(true); API.removeProfile().catch(() => {}); toast('Sharing off. Your name and posts were removed from the community.'); }
     views.community();
   };
   ACT.saveName = () => { const n = cleanName($('#dname').value); if (!n) { toast('Pick a name with at least one letter.'); return; } S.social.name = n; persist('social'); pushMine(true); toast('Display name saved.'); };
   ACT.tab = (b) => { S.commTab = b.dataset.t; views.community(); };
   ACT.board = (b) => { S.boardBy = b.dataset.k; views.community(); };
-  ACT.delAcct = async (b) => {
-    if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Tap again to delete everything in your account'; return; }
-    try { await Cloud.deleteAccount(S.account.uid); S.account = null; toast('Account deleted. Walks on this phone are untouched.'); views.community(); }
-    catch (e) { if (e && e.code === 'auth/requires-recent-login') { toast('For safety, sign in once more, then delete.'); await doSignIn(S.account.provider === 'apple.com' ? 'apple' : 'google'); } else toast("Couldn't delete right now. Try again."); }
+  ACT.delAcct = async () => {
+    const pw = $('#delPw').value;
+    if (!pw) { toast('Type your password to confirm.'); return; }
+    try { await API.deleteAccount(pw); signOutLocal(); toast('Account deleted.'); setTimeout(() => { location.hash = 'home'; location.reload(); }, 900); }
+    catch (e) { toast(e.message); }
   };
   fillCommunity(tab, board);
 };
@@ -1757,24 +2038,23 @@ async function fillCommunity(tab, board) {
   const box = $('#commList'); if (!box) return;
   try {
     if (tab === 'feed') {
-      const items = await Cloud.feed(40);
+      const items = await API.feed(40);
       if (current !== 'community' || !$('#commList')) return;
-      box.innerHTML = items.length ? items.map((ev) => `<div class="feedrow${ev.uid === S.account.uid ? ' me' : ''}">
-          <span class="ficon">${ev.special ? shapeSvg(ev.special, true).replace('width="56" height="56"', 'width="40" height="40"') : badgeSvg(ev.face || '★', true, 40)}</span>
-          <span class="grow stack" style="gap:1px"><span><b>${esc(ev.uid === S.account.uid ? 'You' : ev.name)}</b> ${esc(ev.title)}</span><span class="small">${timeAgo(ev.at)}</span></span></div>`).join('')
+      box.innerHTML = items.length ? items.map((ev) => `<div class="feedrow${ev.me ? ' me' : ''}">
+          <span class="ficon">${ev.special && (SHAPES[ev.special] || SPECIAL_SHAPES[ev.special] || OPEN_SHAPES[ev.special]) ? shapeSvg(ev.special, true).replace('width="56" height="56"', 'width="40" height="40"') : badgeSvg(ev.face || '★', true, 40)}</span>
+          <span class="grow stack" style="gap:1px"><span><b>${esc(ev.me ? 'You' : ev.name)}</b> ${esc(ev.title)}</span><span class="small">${timeAgo(ev.at)}</span></span></div>`).join('')
         : `<p class="small">Nothing here yet. ${S.social.share ? 'Your next milestone will be the first.' : 'Switch on sharing to post your milestones.'}</p>`;
     } else {
-      let rows = await Cloud.leaders(board, 25);
+      let rows = await API.leaders(board);
       if (current !== 'community' || !$('#commList')) return;
       const today = dayKey(Date.now()), yest = dayKey(Date.now() - 864e5);
       if (board === 'streak') rows = rows.map((r) => ({ ...r, streak: r.last === today || r.last === yest ? r.streak : 0 })).sort((a, b) => b.streak - a.streak);
-      const fmt = (r) => board === 'km' ? `${(r.km || 0).toFixed(1)} km` : board === 'streak' ? `${r.streak || 0} day${r.streak === 1 ? '' : 's'}` : board === 'collected' ? `${r.collected || 0} drawings${r.specials ? ` · ${r.specials}★` : ''}` : `${r.walks || 0} walks`;
-      box.innerHTML = rows.length ? `<ol class="list board">${rows.map((r, i) => `<li class="brow${r.uid === S.account.uid ? ' me' : ''}"><span class="rank">${i + 1}</span><span class="grow">${esc(r.uid === S.account.uid ? r.name + ' (you)' : r.name)}</span><b>${fmt(r)}</b></li>`).join('')}</ol>`
+      const fmt = (r) => board === 'km' ? `${(r.km || 0).toFixed(1)} km` : board === 'streak' ? `${r.streak || 0} day${r.streak === 1 ? '' : 's'}` : board === 'treasures' ? `${r.treasures || 0} treasure${r.treasures === 1 ? '' : 's'}` : `${r.walks || 0} walks`;
+      box.innerHTML = rows.length ? `<ol class="list board">${rows.map((r, i) => `<li class="brow${r.me ? ' me' : ''}"><span class="rank">${i + 1}</span><span class="grow">${esc(r.me ? r.name + ' (you)' : r.name)}</span><b>${fmt(r)}</b></li>`).join('')}</ol>`
         : `<p class="small">No one is sharing yet. ${S.social.share ? '' : 'Switch on sharing to be the first.'}</p>`;
     }
   } catch (e) {
-    console.error(e);
-    if ($('#commList')) $('#commList').innerHTML = `<div class="alert">${I.warn}<span>${!navigator.onLine ? "You're offline. The community needs a connection." : "Couldn't load the community right now. If you run this copy, check the security rules from firestore.rules are published (SETUP-LOGIN.md, step 4)."}</span></div>`;
+    if ($('#commList')) $('#commList').innerHTML = `<div class="alert">${I.warn}<span>${!navigator.onLine ? "You're offline. The community needs a connection." : "Couldn't load the community right now. Try again in a moment."}</span></div>`;
   }
 }
 
@@ -1783,6 +2063,10 @@ function recTitle(rec, who = 'You') {
   if (rec.kind === 'walk') {
     const km = (rec.walkedKm > 0.05 ? rec.walkedKm : rec.plannedKm).toFixed(1);
     return `${who} walked ${/^(8|11|18)\./.test(km) ? 'an' : 'a'} ${km} km ${rec.closed ? 'loop' : 'route'}`;
+  }
+  if (rec.kind === 'treasure') {
+    const like = (rec.like || rec.name).toLowerCase();
+    return rec.pct >= 0.5 ? `${who} found the ${like} treasure` : `${who} walked part of the ${like} treasure`;
   }
   const verb = rec.kind === 'word' ? 'wrote' : 'drew';
   const what = rec.kind === 'word' ? `“${rec.name}”` : `${aOrAn(rec.like || rec.name)} ${(rec.like || rec.name).toLowerCase()}`;
@@ -1793,7 +2077,7 @@ function recSummary(rec) {
   if (rec.stars === 3) return `Three stars: on the line the whole way, with ${wt}.`;
   if (rec.stars === 2) return `Two stars: on the line almost all the way, with ${wt}.`;
   if (rec.stars === 1) return `One star: about ${Math.round(rec.pct * 100)}% of the drawing is on the line.`;
-  return `No stars this time: ${Math.round(rec.pct * 100)}% of the drawing is on the line. The route is still on your shortlist.`;
+  return `No stars this time: ${Math.round(rec.pct * 100)}% of the route is on the line.`;
 }
 const findRec = (id) => (id === 'last' ? S.last : S.saved.find((r) => r.id === id) || (S.last && S.last.id === id ? S.last : null));
 views.result = (id) => {
@@ -1808,6 +2092,11 @@ views.result = (id) => {
       <h1 style="text-align:center;font-size:32px">${esc(recTitle(rec))}</h1>
       <p class="sub" style="text-align:center">${esc(recSummary(rec))}${rec.looksLike ? ` It looks a bit like ${aOrAn(rec.looksLike)} ${esc(rec.looksLike)}.` : ''}${rec.sim ? ' This was a preview walk.' : ''}</p>
     </div>
+    ${rec.kind === 'treasure' ? `<div class="scorecard${rec.newBest || rec.firstFind ? ' hi' : ''}">
+      <div class="stack" style="gap:0"><span class="eyebrow">${rec.sim ? 'Preview score (not counted)' : rec.firstFind ? 'Treasure found!' : rec.newBest ? 'New best!' : rec.pct < 0.5 ? 'Not counted: walk at least half' : 'Score'}</span>
+        <b class="big">${rec.score}<span> / 1000</span></b></div>
+      <div class="small scoreparts">Line ${rec.line} · Pace +${rec.pace}${rec.penalty ? ` · Wrong turns −${rec.penalty}` : ''}${rec.prevBest != null && !rec.newBest ? `<br>Your best: ${Math.max(rec.prevBest, rec.score)}` : rec.newBest ? `<br>Previous best: ${rec.prevBest}` : ''}</div>
+    </div>` : ''}
     <canvas class="map" id="resMap" style="aspect-ratio:300/250" role="img" aria-label="Your walked path in colour over the planned outline"></canvas>
     <div class="stats two">
       <div class="stat"><b>${Math.round(rec.pct * 100)}%</b><span>of the route on the line</span></div>
@@ -1816,10 +2105,10 @@ views.result = (id) => {
       <div class="stat"><b>${fmtDur(rec.durationMs / 60000)}</b><span>start to finish</span></div>
     </div>
     <div class="stack-8 push">
-      ${isSaved ? `<a class="btn" href="#saved">See your drawings</a>` : `<button type="button" class="btn" data-act="save">Save my ${rec.kind === 'walk' ? 'walk' : 'drawing'}</button>`}
+      ${isSaved ? `<a class="btn" href="#saved">See my walks</a>` : `<button type="button" class="btn" data-act="save">Save my ${rec.kind === 'walk' ? 'walk' : 'drawing'}</button>`}
       <div class="btn-row">
         <a class="btn secondary short" href="#share/${rec.id === S.last?.id && !isSaved ? 'last' : rec.id}">Share</a>
-        <a class="btn secondary short" href="#home">Another surprise</a>
+        ${rec.kind === 'treasure' && findT(rec.routeId) ? '<button type="button" class="btn secondary short" data-act="again">Walk it again</button>' : '<a class="btn secondary short" href="#home">Another surprise</a>'}
       </div>
     </div>
   </div>`;
@@ -1832,12 +2121,13 @@ views.result = (id) => {
     if (S.last && S.last.id === rec.id) persist('last');
     setTimeout(() => { if (current === 'result') celebrate(rec.newBadges, rec); }, 450);
   }
+  ACT.again = () => { S.selT = rec.routeId; S.ui = 'treasure'; go('home'); };
   ACT.save = () => {
     rec.saved = true;
     S.saved.unshift(rec); persist('saved');
-    if (cloudOn()) Cloud.saveWalk(S.account.uid, rec).catch(() => {});
+    if (cloudOn()) API.putWalk(rec).catch(() => {});
     if (S.last && S.last.id === rec.id) { S.last = rec; persist('last'); }
-    toast('Saved to your drawings.');
+    toast('Saved to My walks.');
     go('saved');
   };
 };
@@ -1847,15 +2137,15 @@ views.saved = () => {
   const totalKm = S.saved.reduce((a, r) => a + r.walkedKm, 0);
   app.innerHTML = `
   <div class="screen roomy" style="gap:16px">
-    <div class="topbar" style="min-height:0"><a href="#progress" class="back">${I.back}Progress</a><a href="#home" style="font-size:15px;font-weight:500;min-height:44px;display:inline-flex;align-items:center">New walk</a></div>
+    <div class="topbar" style="min-height:0"><a href="#home" class="back">${I.back}Map</a></div>
     <div class="stack" style="margin-top:-12px">
-      <h1>Your drawings</h1>
+      <h1>My walks</h1>
       <p class="sub">${S.saved.length ? `${totalKm.toFixed(1)} km walked across ${S.saved.length} drawing${S.saved.length > 1 ? 's' : ''}.` : 'Walk a surprise route and save it, and it shows up here.'}</p>
     </div>
-    ${S.saved.length ? `<div class="stack-8"><h2>Walked</h2>${S.saved.map((r) => `
+    ${S.saved.length ? `<div class="stack-8">${S.saved.map((r) => `
       <a class="lrow plain" href="#result/${r.id}">
         <canvas data-rec="${r.id}" aria-hidden="true"></canvas>
-        <span class="txt"><b style="font-size:18px">${esc(r.kind === 'walk' ? `${r.walkedKm.toFixed(1)} km ${r.closed ? 'loop' : 'walk'}` : r.kind === 'word' ? '“' + r.name + '”' : cap(r.like || r.name))}</b><span style="font-size:13px">${esc(r.city)} · ${fmtDate(r.date)} · ${r.walkedKm.toFixed(1)} km${r.sim ? ' · preview' : ''}</span>${starsSvg(r.stars, { w: 56, h: 16 })}</span>
+        <span class="txt"><b style="font-size:18px">${esc(r.kind === 'walk' ? `${r.walkedKm.toFixed(1)} km ${r.closed ? 'loop' : 'walk'}` : r.kind === 'treasure' ? `${cap(r.like || r.name)} treasure · ${r.score} pts` : r.kind === 'word' ? '“' + r.name + '”' : cap(r.like || r.name))}</b><span style="font-size:13px">${esc(r.city)} · ${fmtDate(r.date)} · ${r.walkedKm.toFixed(1)} km${r.sim ? ' · preview' : ''}</span>${starsSvg(r.stars, { w: 56, h: 16 })}</span>
         ${I.chev}
       </a>`).join('')}</div>` : ''}
     <a class="btn push" href="#home">Walk a new surprise</a>
@@ -1951,7 +2241,6 @@ permState().then(() => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') onBackToApp();
-  if (document.visibilityState === 'visible' && current === 'home') maybePrecalc(600);
   if (document.visibilityState === 'visible' && current === 'walk' && W && !W.done) keepAwake(true);
 });
 let resizeT = null, lastW = window.innerWidth;
@@ -1969,13 +2258,12 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 }
 // Resume a walk that was interrupted (app closed, phone locked for long).
 const active = LS.get('active', null);
-if (active && Date.now() - active.savedAt < 6 * 3600e3 && !location.hash.startsWith('#walk')) location.hash = 'walk';
+if (SESSION && active && Date.now() - active.savedAt < 6 * 3600e3 && !location.hash.startsWith('#walk')) location.hash = 'walk';
 // Screens from the earlier version of the app go to the map.
 if (/^#(gen|gallery|shortlist|fit|nofit)/.test(location.hash)) location.hash = 'home';
-startWorker();
-migrateLog();
-initAccount();
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.open) location.hash = e.data.open; });
+if (SESSION) { startWorker(); migrateLog(); initAccount(); }
 render();
-locStart();
-window.__shapeWalk = { S, go, onFix: (...a) => onFix(...a), simStep: () => simStep(), walk: () => W, surprise: () => surprise(), area: (c) => { S.areaCenter = c; drawArea(); }, finishTest: () => { if (W) W.sim = false; }, loc: () => ({ watching: LOC.id != null, denied: LOC.denied, last: LOC.last, err: S.locErr }) }; // handy for testing in the console
+if (SESSION) locStart(); // don't ask for location before someone has signed in
+window.__shapeWalk = { S, go, near: () => checkNear(true), score: treasureScore, select: (id) => selectTreasure(id), onFix: (...a) => onFix(...a), simStep: () => simStep(), walk: () => W, surprise: () => surprise(), area: (c) => { S.areaCenter = c; drawArea(); }, finishTest: () => { if (W) W.sim = false; }, loc: () => ({ watching: LOC.id != null, denied: LOC.denied, last: LOC.last, err: S.locErr }) }; // handy for testing in the console
 })();

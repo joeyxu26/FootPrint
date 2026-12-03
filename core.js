@@ -596,7 +596,7 @@ function randomRoute(g, ux, uy, targetM, closed, rng, o = {}) {
 }
 if (typeof module !== 'undefined') module.exports = Object.assign(module.exports || {}, { OPEN_SHAPES, anchorPlacement, fitAnchored, graphFromArrays, clipEdges, randomRoute, loopWaypoints, lineWaypoints, CIRCLE });
 
-/* ---------- Special drawings: unlocked by milestones, then they turn up as mystery drawings ---------- */
+/* ---------- Special drawings: unlocked by milestones, then hidden as treasure routes in the local map ---------- */
 const SPECIAL_SHAPES = {
   Owl: [[-0.6, -1], [0.6, -1], [0.8, -0.2], [0.75, 0.55], [0.6, 1], [0.3, 0.65], [-0.3, 0.65], [-0.6, 1], [-0.75, 0.55], [-0.8, -0.2]],
   Crown: [[-1, -0.6], [1, -0.6], [1, 0.6], [0.5, 0.05], [0, 0.7], [-0.5, 0.05], [-1, 0.6]],

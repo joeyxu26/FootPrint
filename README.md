@@ -1,58 +1,84 @@
 # Shape Walk
 
-Open the app and you see a live map with your location. Pick a length (1–15 km) and whether to **end where you started**, then tap **Surprise me** for a walk from where you stand. You can save any walk you finish, or save a planned walk for later.
+Open the app and sign in. You see a live map with your location. Pick a length (1–15 km) and whether to **end where you started**, then tap **Surprise me** for a walk from where you stand.
 
-Download a **local map** of your neighbourhood (a 20 × 20 km square you drag into place). From then on, every time you open the app it quietly prepares **mystery drawings**: routes that trace a hidden picture through your streets. A **+1, +2…** counter appears on the map, and on the app icon where the phone supports it. You only find out what you drew when you finish.
+Download a **local map** (a 10 × 10 km square) and Shape Walk hides **treasure routes** in it: pictures fitted to your real streets. Their starting points pop up as **pins** on the map. When you come within 300 m of one, it tells you: **"You're just 140 m away from a treasure route!"** Walk it to find out what you drew, score points, and walk it again to beat your best.
 
-It's a plain web app (HTML, CSS, JavaScript) with no build step and no server code. It installs to your phone's home screen and opens full screen.
+## What's in the folder
 
-## How it works
-
-| | What happens |
+| File | What it does |
 |---|---|
-| **Surprise me** | Plans a plain walk that matches your length (usually within 10%). It's a loop if "End where I started" is ticked, otherwise a one-way route. It doesn't try to draw a picture, so it's quick and dependable. Without a local map it loads only the streets that walk can use. Inside your saved neighbourhood it loads nothing and works offline. |
-| **Save for later** | On the ready screen, keeps the planned walk in your list (the button at the top of the map). |
-| **Save my walk / drawing** | After any walk, keeps it in **Your drawings** with its trace, stars and stats. If a plain loop happens to look like something, the result tells you (for example, "It looks a bit like a fish"). |
-| **Download local map** | Drag the orange square, then tap **Download this area**. It downloads in 16 parts from OpenStreetMap, gently, one after another, and is stored on the phone (IndexedDB). Expect 20–80 MB in a city, so use Wi‑Fi. **Move** chooses a different area, and **Remove** deletes it. |
-| **Mystery drawings** | Each time the app opens inside your neighbourhood, it prepares up to 3 drawings for your current length and loop setting, keeping at most 9. They're shaped like a dragon, heart, star, fish, lightning bolt, mountain range, question mark and more. Every new one shows **+1**. Tap the counter to see the list, pick one, and walk it. |
+| `server.py` | The account server. Serves the app and keeps every registration in `shapewalk.db`. Python standard library only, nothing to install. |
+| `shapewalk.db` | The database (SQLite). Starts empty, and fills in as people register. |
+| `api.js` | The app's side of sign-in and sync. |
+| `index.html` | App shell. Loads MapLibre GL 4.7.1 from unpkg. |
+| `app.js` | Screens, live map, toolkit, treasure pins, GPS guidance, scores, calendar |
+| `core.js` | Shape library, street network, picture fitting and plain random walks |
+| `worker.js` | Background work: surprise walks, local map download and storage, hiding treasure routes |
+| `styles.css` | The look |
+| `map-style.json` | Map colours and layers |
+| `sw.js` | Offline cache and notification taps. Change `VERSION` whenever you edit a file. |
+| `manifest.webmanifest`, `icons/` | Home-screen name and icons |
+| `DEPLOY.md` | How to put it online |
 
-All the planning runs in a background worker (`worker.js`), so the screen stays smooth while it works.
+## Run it
 
-Walking works as before:
-- Tap the middle of the screen to switch between the arrow and your live trace.
-- Off-the-line warnings, Skip, Path blocked, Pause and Voice are unchanged.
+```
+python3 server.py
+```
 
-## Progress and milestones
+Then open http://localhost:8000. To use it on a phone, put it online with HTTPS (see **DEPLOY.md**); phones only allow GPS and "Add to Home Screen" on https:// sites.
 
-Tap the streak button at the top of the map to open **Your progress**.
+## Accounts
 
-- **Streak:** how many days in a row you've walked, and your best run. When your streak is alive and you haven't walked yet today, the map screen reminds you.
-- **Calendar:** every day you finished a walk is filled in orange. Days with more than one walk show a count. Tap a day to see its walks, and page back through earlier months.
-- **Milestones:**
-  - Your first walk, and 1, 5 and 25 surprise walks.
-  - Your first mystery drawing revealed, then 5 and finally every drawing collected.
-  - A three-star walk.
-  - Streaks of 3, 7 and 30 days.
-  - 10 km, a marathon (42.2 km) and 100 km in total.
-  - **Every 10th walk** gets its own party.
-- **Celebration:** new milestones pop up with confetti on the result screen.
-- **Drawing collection:** all 20 shapes. Each stays a "?" until you've walked it as a mystery drawing.
+- **Sign in or create an account** is the first screen. A username (3–24 letters, numbers, dots, dashes or underscores), a password (8 or more characters) and a display name.
+- Everything personal is kept with the account in `shapewalk.db`: walk log, calendar, milestones, treasure scores, saved walks and sharing settings. Sign in on another phone and it all comes back.
+- On the phone, each account has its own space, so two people can share one phone. The local map is the phone's, so it's shared.
+- Passwords are stored only as salted PBKDF2 hashes (240,000 rounds). Sign-in tokens are stored only as hashes. After 10 wrong passwords, a username is locked for 10 minutes.
+- **Delete my account** (in Community) asks for the password and removes the account and everything stored with it.
+- **No server?** If the files are hosted somewhere that can't run Python, the sign-in screen offers **Use on this phone only**. Everything works except accounts and the community.
 
-A walk counts once you've covered at least half its route. Preview walks don't count. Everything is kept on the phone.
+## The toolkit
 
-## Accounts and community (optional)
+The toolkit button at the top right of the map holds everything except walking:
 
-With a Firebase project set up (see **SETUP-LOGIN.md**, about 15 minutes):
+| Item | What it does |
+|---|---|
+| **Local map** | Download a 10 × 10 km local map, or move or remove it |
+| **Walk calendar** | Streak, calendar and milestones |
+| **My walks** | Walks you saved |
+| **Unlocked drawings** | Treasure routes (found and hidden), your drawing collection and special drawings. A dot appears when something new is unlocked. |
+| **Community** | Latest milestones and treasures from walkers who share, and leaderboards |
+| **Treasure alerts** | Switch alerts on or off, and allow phone notifications |
+| **Log out** | Back to the sign-in screen |
 
-- **Continue with Google** keeps each person's walks, calendar, milestones and saved drawings with their account, so they follow them to a new phone. **Continue with Apple** is built in and appears once you add Apple's details (it needs a paid Apple Developer account).
-- **Community** (from the Progress screen): switch on **Share my achievements** and pick a display name. You get a **Latest** feed of milestones and special drawings, and a **Leaderboard** by streak, walks, distance or drawings. Locations, routes and email are never shared. Switching sharing off removes your profile and posts.
-- **Delete my account and its data** removes everything stored for the account.
+## Treasure routes
 
-Without Firebase, everything works as before and stays on the phone.
+- **Hiding them:** after a local map is downloaded, the background worker splits it into cells about 2 km across and fits a picture (a 3–6 km loop) to the streets in each. It keeps only good fits: at least 60% shape match, length within 20%, and little doubling back. Starts are at least 900 m apart. That's up to 14 per map, plus one for each special drawing you've unlocked. They're saved on the phone with the map.
+- **Pins:** an orange **?** is a route you haven't found yet. A dark pin with a gold star is one you've completed. Tap a pin for its length, time and your best score. The sheet also shows the nearest treasure.
+- **Alerts:** within 300 m of a treasure route's start, you get a message, at most once every 6 hours per treasure. If you've allowed notifications, it's also a phone notification; tapping it opens that treasure.
+- **Walking one:** the arrow first leads you to the pin. The clock starts there, and the route always starts and ends at the pin.
+- **Score (0–1000):**
+  - Up to **700** for staying on the line
+  - Up to **300** for pace: 200 at an ordinary 4.4 km/h, 300 at about 5.3 km/h or faster
+  - Minus **40** per wrong turn, at most 200
+  - A run counts once you've walked at least half the route. Previews don't count.
+- **Retrace:** walk any treasure again from its pin, the result screen (**Walk it again**) or Unlocked drawings (**Retrace**). Your best score, best stars and number of runs are kept.
+- **Calendar:** days with a treasure route are marked with a gold star instead of the orange dot. The day's list shows each treasure run with its score.
+
+## Milestones
+
+- First walk; 1, 5 and 25 surprise walks
+- **Treasure hunter** (first treasure route), **Treasure map** (5 different treasure routes), **High scorer** (900+ points)
+- Collecting 5 drawings, then all of them
+- A three-star walk
+- Streaks of 3, 7 and 30 days
+- 10 km, a marathon and 100 km in total
+- **Every 10th walk** gets its own party
 
 ## Special drawings
 
-Five rare shapes are unlocked by milestones. Once unlocked, each can turn up as a mystery drawing on loop walks, and sharing walkers' unlocks appear in the community feed.
+Five rare shapes are unlocked by milestones. Each unlock hides a treasure route in that shape in your local map.
 
 | Special | Unlocked by |
 |---|---|
@@ -60,40 +86,21 @@ Five rare shapes are unlocked by milestones. Once unlocked, each can turn up as 
 | Crown | Finishing 10 walks |
 | Whale | Walking 7 days in a row |
 | Butterfly | Finishing 10 surprise walks |
-| Diamond | Three stars on 5 mystery drawings |
+| Diamond | Three stars on 5 treasure routes |
 
-## Put it online (HTTPS is required)
+## Community
 
-Phones only allow GPS, the compass, background planning and "Add to Home Screen" on **https://** sites:
-
-| Host | Steps |
-|---|---|
-| **Netlify Drop** (fastest, free) | Go to https://app.netlify.com/drop and drag the `shape-walk` folder onto the page. |
-| **GitHub Pages** | Push the folder to a repo, then turn on Pages in **Settings → Pages**. |
-| **Cloudflare Pages / Vercel** | Create a project from the folder. There's nothing to build. |
-
-The app won't plan routes if you open `index.html` straight from your computer as a file. Background workers need a web address.
-
-## Pin it to your phone
-
-- **iPhone (Safari):** tap **Share**, then **Add to Home Screen**. The **+N** badge shows on the icon on iOS 16.4 and later.
-- **Android (Chrome):** tap **Install** in the app, or use the **⋮** menu, then **Install app**.
-
-## The map
-
-- **Live map:** OpenFreeMap vector tiles drawn with MapLibre GL. It's free, with no API key and no limits.
-- **Colours:** set in `map-style.json`.
-- **If the map can't load:** the app switches to its own drawn street grid and keeps working.
+Switch on **Share my achievements** in Community. Other walkers then see your display name, milestones, treasure finds and scores, and totals. They never see your location, routes or password. Leaderboards rank by streak, treasures, walks or distance. Switching sharing off removes your profile and posts.
 
 ## Good to know
 
 - **Screen on:** the screen stays on while you walk, because phones pause GPS for web apps when the screen sleeps.
+- **Alerts and the closed app:** a web app can't follow your location while it's closed, so treasure alerts come while Shape Walk is open (also in the background on Android, while the page is still running).
 - **Compass (iPhone):** tap **Use the compass for the arrow** once at the start of a walk.
-- **Drawings and your location:** drawings start where you were when they were prepared. Ones more than 5 km from you are dropped. Change the length or loop setting and new ones are prepared for it.
-- **Download time:** a big city neighbourhood can take a few minutes to download and a minute to process on an older phone. Keep the app open until it says it's saved.
-- **Notifications:** there's no server, so the "+N" counter appears when you open the app. It can't push a notification while the app is closed.
+- **Older local maps:** a 20 × 20 km map saved by an earlier version still works. Move it to get a 10 × 10 km map with treasure routes spread over it.
+- **If the map can't load:** the app switches to its own drawn street grid. Treasure routes are still listed in **Unlocked drawings**.
 
-## Scoring
+## Scoring stars
 
 | Stars | You need |
 |---|---|
@@ -101,26 +108,9 @@ The app won't plan routes if you open `index.html` straight from your computer a
 | 2 | At least 80% on the line |
 | 1 | At least 40% on the line |
 
-## Files
-
-| File | What it does |
-|---|---|
-| `index.html` | App shell. Loads MapLibre GL 4.7.1 from unpkg. |
-| `styles.css` | The look, taken from the Shape Walk design canvas |
-| `core.js` | Shape library, street network, picture fitting and plain random walks |
-| `worker.js` | Background planning, neighbourhood download and storage, preparing drawings |
-| `cloud.js` | Optional sign-in and community (Firebase). Loads only when configured. |
-| `firebase-config.js` | Your Firebase project settings (`null` = no accounts) |
-| `firestore.rules`, `firebase.json` | Database security rules and Firebase Hosting config |
-| `SETUP-LOGIN.md` | Step-by-step sign-in setup |
-| `app.js` | Screens, live map, GPS guidance, results and sharing |
-| `map-style.json` | Map colours and layers |
-| `sw.js` | Offline cache. Change `VERSION` whenever you edit a file. |
-| `manifest.webmanifest`, `icons/` | Home-screen name and icons |
-
 ## Data
 
-- **Street data:** © OpenStreetMap contributors (ODbL), via the public Overpass API.
+- **Street data:** © OpenStreetMap contributors (ODbL), via OpenFreeMap vector tiles, with the Overpass API as a backup.
 - **Map tiles:** OpenFreeMap © OpenMapTiles.
 - **Area names:** from Nominatim.
-- **Your data:** your location, walks and neighbourhood map stay on the phone.
+- **Your data:** your account data is in `shapewalk.db` on the server you run. Your location and local map stay on the phone.

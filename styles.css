@@ -329,8 +329,6 @@ canvas.trace { flex-grow: 1; width: 100%; height: 100%; min-height: 0; }
 /* account + community */
 .acct { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .acct > b { font: 700 17px var(--f-display); }
-.authbtn { min-height: 52px; font-size: 16px; border-radius: 14px; gap: 10px; }
-.authbtn.apple { background: #000000; color: #FFFFFF; }
 .feedrow { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--card); border-radius: 14px; font-size: 15px; }
 .feedrow.me { box-shadow: inset 0 0 0 2px var(--accent); }
 .ficon { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--ground); border-radius: 50%; }
@@ -339,3 +337,62 @@ canvas.trace { flex-grow: 1; width: 100%; height: 100%; min-height: 0; }
 .brow .rank { font: 700 17px var(--f-display); width: 24px; text-align: center; }
 .brow b { font-variant-numeric: tabular-nums; }
 .brow.me { background: var(--ink); color: #FFFFFF; }
+
+/* sign-in screen */
+.login { gap: 18px; }
+.login-hero { display: flex; justify-content: center; padding: 8px 0 0; }
+.login-hero svg { width: min(220px, 60vw); height: auto; }
+.danger { font-size: 14px; color: var(--muted); }
+.danger summary { min-height: 44px; display: flex; align-items: center; color: var(--warn); font-weight: 600; cursor: pointer; }
+.danger .row { margin-top: 6px; }
+
+/* toolkit on the map */
+.toolbtn { position: relative; width: 48px; height: 48px; border: 0; border-radius: 50%; background: var(--card); display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 10px rgba(19, 35, 28, .14); }
+.toolbtn svg { width: 24px; height: 24px; }
+.toolbtn[aria-expanded=true] { background: var(--ink); color: #FFFFFF; }
+.dot { position: absolute; top: 6px; right: 6px; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); border: 2px solid #FFFFFF; }
+.dot.inline { position: static; flex: none; }
+.toolmenu { position: absolute; z-index: 9; top: calc(max(12px, env(safe-area-inset-top, 0px)) + 56px); right: max(16px, env(safe-area-inset-right, 0px)); width: min(340px, calc(100% - 32px)); max-height: calc(100dvh - max(12px, env(safe-area-inset-top, 0px)) - 80px); overflow-y: auto; background: var(--card); border-radius: 18px; padding: 6px; box-shadow: 0 12px 40px rgba(19, 35, 28, .25); display: flex; flex-direction: column; animation: fadein .15s ease-out; }
+.tmhead { padding: 8px 12px 6px; }
+.titem { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border: 0; border-radius: 12px; background: transparent; width: 100%; color: var(--ink); }
+.titem:hover, .titem:focus-visible { background: var(--ground); }
+.titem > svg { width: 22px; height: 22px; flex: none; color: var(--muted); }
+.titem b { font: 600 15px var(--f-body); }
+.titem + .titem { border-top: 1px solid var(--chip); border-radius: 0; }
+.titem.switchrow .knob { width: 42px; height: 26px; flex: none; border-radius: 999px; background: var(--line); display: flex; align-items: center; padding: 3px; }
+.titem.switchrow .knob::after { content: ""; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; }
+.titem.switchrow[aria-checked=true] .knob { background: var(--ink); justify-content: flex-end; }
+
+/* treasure pins */
+.tpin { display: block; width: 40px; height: 50px; padding: 0; border: 0; background: transparent; cursor: pointer; filter: drop-shadow(0 2px 4px rgba(19, 35, 28, .35)); transform-origin: 50% 100%; transition: transform .15s; }
+.tpin svg { display: block; }
+.tpin.sel { transform: scale(1.25); }
+.tpin:focus-visible { outline: 3px solid var(--you); outline-offset: 2px; border-radius: 8px; }
+.eyebrow.tr { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); }
+
+/* treasure list + score */
+.tcard { display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 72px; background: var(--card); border-radius: 14px; }
+.tcard.found { box-shadow: inset 0 0 0 2px #F2C14E; }
+.ticon { width: 48px; height: 48px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--ground); }
+.ticon .q { font: 700 22px var(--f-display); color: var(--accent); }
+.tcard .txt { display: flex; flex-direction: column; gap: 2px; flex-grow: 1; min-width: 0; }
+.tcard .txt b { font: 700 16px var(--f-display); }
+.tcard .txt > span { font-size: 13px; color: var(--muted); }
+.tcard .best { display: inline-flex; align-items: center; gap: 6px; color: var(--ink) !important; font-weight: 600; }
+.scorecard { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 16px; background: var(--card); }
+.scorecard.hi { background: var(--ink); color: #FFFFFF; }
+.scorecard.hi .eyebrow, .scorecard.hi .small { color: #F2C14E; }
+.scorecard .big { font: 700 40px/1.05 var(--f-display); font-variant-numeric: tabular-nums; }
+.scorecard .big span { font-size: 16px; font-weight: 500; opacity: .7; }
+.scoreparts { text-align: right; }
+
+/* calendar: treasure days get a gold star */
+.cday.star { background: var(--ink); color: #FFFFFF; font-weight: 700; }
+.cday .cstar { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: .95; }
+.cday .cstar svg { width: 82%; height: 82%; }
+.cday.star .dn { position: relative; color: var(--ink); font-size: 12px; }
+.cday.star i { background: var(--accent); }
+.legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.lg-walk { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); display: inline-block; }
+.drow.tr { background: #FFF6DD; }

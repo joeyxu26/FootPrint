@@ -1,10 +1,11 @@
-/* Shape Walk background worker: plans walks, downloads and stores the neighbourhood, prepares mystery drawings.
+/* Shape Walk background worker: plans walks, downloads and stores the local map, hides treasure routes in it.
    Everything heavy runs here so the screen stays smooth. */
 importScripts('core.js');
 
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 const HW = 'primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street|pedestrian|footway|path|cycleway|track|steps|bridleway';
-const HALF = 10000; // neighbourhood is 20 × 20 km
+const HALF_NEW = 5000; // local maps are 10 × 10 km (older 20 × 20 km ones still work)
+const halfOf = () => (hood && hood.meta.half) || 10000;
 let hood = null;    // { meta, g, P }
 let dlCtrl = null, sCtrl = null, precalcToken = 0;
 const post = (m, t) => self.postMessage(m, t || []);
@@ -247,7 +248,7 @@ function clipFor(g, P, ll, pad = 350) {
 const inHood = (here, margin) => {
   if (!hood) return false;
   const [x, y] = hood.P.fwd(here);
-  return Math.abs(x) < HALF - margin && Math.abs(y) < HALF - margin;
+  return Math.abs(x) < halfOf() - margin && Math.abs(y) < halfOf() - margin;
 };
 
 /* ---------- jobs ---------- */
@@ -257,6 +258,9 @@ async function loadHood() {
   const P = proj(rec.meta.center[0], rec.meta.center[1]);
   hood = { meta: rec.meta, P, g: graphFromArrays(rec) };
   post({ type: 'hoodReady', meta: rec.meta });
+  const t = await idbGet('treasures');
+  if (t && t.created === rec.meta.created && t.list.length) post({ type: 'treasures', list: t.list, done: t.done !== false });
+  if (!t || t.created !== rec.meta.created || t.done === false) makeTreasures({ specials: [] });
 }
 
 async function download(m) {
@@ -274,12 +278,14 @@ async function download(m) {
     if (e.name === 'AbortError' || e.message === 'nostreets') throw e;
     g = await downloadOverpass(box, P, (v) => { mb = v; });
   }
-  const meta = { box, center, name: name || 'Your neighbourhood', created: Date.now(), nodes: g.n, mb: +mb.toFixed(1) };
+  const meta = { box, center, half: m.half || HALF_NEW, name: name || 'Your neighbourhood', created: Date.now(), nodes: g.n, mb: +mb.toFixed(1) };
   const rec = { meta, X: Float32Array.from(g.X), Y: Float32Array.from(g.Y), start: g.start, to: g.to, len: g.len };
   post({ type: 'dlProgress', part: 1, total: 1, mb, phase: 'save' });
   await idbSet('hood', rec);
   hood = { meta, P, g: graphFromArrays(rec) };
+  await idbDel('treasures');
   post({ type: 'downloaded', meta });
+  makeTreasures({ specials: m.specials || [] });
 }
 /** Backup for the neighbourhood: 16 Overpass parts, one after another. */
 async function downloadOverpass(box, P, setMb) {
@@ -375,7 +381,7 @@ async function precalc(m) {
     const rot = (rng() * 2 - 1) * (UPRIGHT.has(name) ? 0.15 : 0.45);
     const flip = !UPRIGHT.has(name) && rng() < 0.3;
     const { ideal } = anchorPlacement(base, loop, k, ux, uy, L / (polyLen(base, loop) * 1.12), rot, flip);
-    if (ideal.some(([x, y]) => Math.abs(x) > HALF - 150 || Math.abs(y) > HALF - 150)) continue;
+    if (ideal.some(([x, y]) => Math.abs(x) > halfOf() - 150 || Math.abs(y) > halfOf() - 150)) continue;
     const r = fitAnchored(g, base, loop, L, ux, uy, rng, { k, rot, flip, minFid: short ? 0.4 : 0.5, ...FIT });
     if (!r) continue;
     const ok = r.fid >= (short ? 0.45 : 0.55) && Math.abs(r.len / L - 1) <= 0.2 && overlapShare(g, r.seq) < 0.3;
@@ -385,6 +391,70 @@ async function precalc(m) {
     post({ type: 'drawing', route: { name, latlngs: ll, km: +(r.len / 1000).toFixed(2), closed: loop, fid: +r.fid.toFixed(3), here, special: !(name in SHAPES || name in OPEN_SHAPES) } });
   }
   post({ type: 'precalcDone', made, tried });
+}
+
+
+/* ---------- treasure routes: special patterns spread across the local map ----------
+   The area is cut into cells about 2 km across. In each cell we try to fit one picture
+   (a loop of 3–6 km) to the real streets. Its first point is the treasure's start pin. */
+let treasureToken = 0;
+const TREASURE_SHAPES = ['Heart', 'Star', 'Fish', 'Cat', 'House', 'Tree', 'Rocket', 'Moon', 'Arrow', 'Sun', 'Lightning', 'Dragon'];
+async function makeTreasures(m) {
+  const token = ++treasureToken;
+  if (!hood) return;
+  const g = hood.g, P = hood.P, half = halfOf(), created = hood.meta.created;
+  const saved = await idbGet('treasures');
+  const list = saved && saved.created === created ? saved.list.slice() : [];
+  const have = new Set(list.map((t) => t.name));
+  const rng = mulberry32((created % 2147483647) ^ 0x5bd1e995);
+  const cell = 2000, n = Math.max(2, Math.floor((2 * half) / cell));
+  const cells = [];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) cells.push([-half + (i + 0.5) * (2 * half / n), -half + (j + 0.5) * (2 * half / n)]);
+  // shuffle so treasures appear all over the map, not row by row
+  for (let i = cells.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
+  const want = Math.min(cells.length, m.want || 14);
+  const names = TREASURE_SHAPES.filter((x) => SHAPES[x]);
+  const specials = (m.specials || []).filter((x) => SPECIAL_SHAPES[x] && !have.has(x));
+  const far = (x, y) => list.every((t) => Math.hypot(t.x - x, t.y - y) > 900);
+  const deadline = Date.now() + (m.ms || 60000);
+  let ci = 0;
+  post({ type: 'treasureJob', made: list.length, want });
+  while (list.length < want + specials.length && ci < cells.length * 2 && Date.now() < deadline) {
+    const [cx, cy] = cells[ci % cells.length]; ci++;
+    // pick a shape: unlocked specials first, then ones not used yet
+    const sp = specials.find((x) => !have.has(x));
+    const pool = names.filter((x) => !have.has(x));
+    const name = sp || (pool.length ? pool : names)[Math.floor(rng() * (pool.length ? pool : names).length)];
+    const base = SHAPES[name] || SPECIAL_SHAPES[name];
+    const L = 3000 + Math.round(rng() * 6) * 500; // 3–6 km
+    let got = null;
+    for (let t = 0; t < 10 && !got; t++) {
+      await sleep(0);
+      if (token !== treasureToken) return;
+      const ax = cx + (rng() - 0.5) * cell * 0.6, ay = cy + (rng() - 0.5) * cell * 0.6;
+      const near = g.grid.nearest(ax, ay, 250);
+      if (!near) continue;
+      const ux = g.X[near.i], uy = g.Y[near.i];
+      if (!far(ux, uy)) continue;
+      const k = Math.floor(rng() * base.length);
+      const rot = (rng() * 2 - 1) * (UPRIGHT.has(name) ? 0.12 : 0.4), flip = !UPRIGHT.has(name) && rng() < 0.3;
+      const { ideal } = anchorPlacement(base, true, k, ux, uy, L / (polyLen(base, true) * 1.12), rot, flip);
+      if (ideal.some(([x, y]) => Math.abs(x) > half - 150 || Math.abs(y) > half - 150)) continue;
+      const r = fitAnchored(g, base, true, L, ux, uy, rng, { k, rot, flip, minFid: 0.55, ...FIT });
+      if (!r || r.fid < 0.6 || Math.abs(r.len / L - 1) > 0.2 || overlapShare(g, r.seq) > 0.3) continue;
+      const ll = r.seq.map((i) => round6(P.inv([g.X[i], g.Y[i]])));
+      const s0 = r.seq[0];
+      got = { id: created.toString(36) + '-' + list.length, name, special: !SHAPES[name], latlngs: ll, km: +(r.len / 1000).toFixed(2),
+        fid: +r.fid.toFixed(3), closed: true, x: Math.round(g.X[s0]), y: Math.round(g.Y[s0]) };
+    }
+    if (!got) continue;
+    list.push(got); have.add(name);
+    await idbSet('treasures', { created, list, done: false });
+    post({ type: 'treasure', t: got, made: list.length, want: want + specials.length });
+  }
+  if (token !== treasureToken) return;
+  await idbSet('treasures', { created, list, done: true });
+  post({ type: 'treasuresDone', count: list.length });
 }
 
 self.onmessage = async (e) => {
@@ -398,7 +468,8 @@ self.onmessage = async (e) => {
     else if (m.type === 'precalc') await precalc(m);
     else if (m.type === 'stopPrecalc') precalcToken++;
     else if (m.type === 'clip') { if (hood && m.latlngs && m.latlngs.length) { const c = clipFor(hood.g, hood.P, m.latlngs); post({ type: 'clip', id: m.id, clip: c }, [c.edges.buffer]); } }
-    else if (m.type === 'deleteHood') { precalcToken++; hood = null; await idbDel('hood'); post({ type: 'noHood' }); }
+    else if (m.type === 'treasures') await makeTreasures(m);
+    else if (m.type === 'deleteHood') { precalcToken++; treasureToken++; hood = null; await idbDel('hood'); await idbDel('treasures'); post({ type: 'noHood' }); }
   } catch (err) {
     post({ type: 'error', job: m.type, name: err.name, message: err.message });
   }
