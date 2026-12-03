@@ -1,0 +1,6 @@
+# Only needed if you host on Netlify AND want sign-in to work when pop-ups are blocked.
+# 1. Rename this file to _redirects (no extension).
+# 2. Replace YOUR-PROJECT with your Firebase project ID.
+# 3. In firebase-config.js, set authDomain to your Netlify address (e.g. 'shapewalk.netlify.app'),
+#    and add https://shapewalk.netlify.app/__/auth/handler as an authorised redirect URI (SETUP-LOGIN.md, Netlify note).
+/__/auth/*  https://YOUR-PROJECT.firebaseapp.com/__/auth/:splat  200
