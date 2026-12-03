@@ -20,7 +20,14 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
    A few things belong to the phone itself (its settings, last position, the downloaded local map). */
 const DEVICE_KEYS = new Set(['session', 'settings', 'lastHere', 'hood', 'cityName']);
 const PERSONAL_KEYS = ['plan2', 'route', 'saved', 'last', 'recentShapes', 'pool', 'log', 'badges', 'social', 'scores', 'active', 'notified', 'seen'];
-const SESSION = (() => { try { return JSON.parse(localStorage.getItem('sw.session')); } catch { return null; } })();
+const APP_VERSION = 'v7';
+const SESSION = (() => {
+  try {
+    const s = JSON.parse(localStorage.getItem('sw.session'));
+    if (!s || !s.user || s.user.id === 'local') return null; // "phone only" from v6 had no account: sign in now
+    return s;
+  } catch { return null; }
+})();
 const UID = SESSION && SESSION.user ? String(SESSION.user.id) : null;
 const lsKey = (k) => 'sw.' + (DEVICE_KEYS.has(k) || !UID ? '' : 'u.' + UID + '.') + k;
 const LS = {
@@ -34,9 +41,11 @@ const LS = {
   try {
     if (localStorage.getItem('sw.u.' + UID + '.adopted')) return;
     for (const k of PERSONAL_KEYS) {
-      const old = localStorage.getItem('sw.' + k);
-      if (old != null && localStorage.getItem('sw.u.' + UID + '.' + k) == null) localStorage.setItem('sw.u.' + UID + '.' + k, old);
-      localStorage.removeItem('sw.' + k);
+      for (const from of ['sw.' + k, 'sw.u.local.' + k]) { // before accounts, and v6's "this phone only"
+        const old = localStorage.getItem(from);
+        if (old != null && localStorage.getItem('sw.u.' + UID + '.' + k) == null) localStorage.setItem('sw.u.' + UID + '.' + k, old);
+        localStorage.removeItem(from);
+      }
     }
     localStorage.setItem('sw.u.' + UID + '.adopted', '1');
   } catch {}
@@ -117,7 +126,7 @@ const S = {
   log: LS.get('log', null),            // every finished walk (drives the calendar, streaks and milestones)
   badges: LS.get('badges', {}),        // milestone id -> date earned
   calMonth: null, calDay: null,
-  account: SESSION && SESSION.user && !SESSION.local ? SESSION.user : null, // signed-in person
+  account: SESSION ? SESSION.user : null, // signed-in person
   social: Object.assign({ share: false, name: '' }, LS.get('social', {})),
   scores: LS.get('scores', {}),        // treasure id -> { best, stars, runs, first, last }
   treasures: [],                       // treasure routes in the local map (from the worker)
@@ -1062,6 +1071,7 @@ views.home = () => {
   };
   ACT.tools = () => { const m = $('#toolMenu'); if (m && !m.hidden) closeTools(); else openTools(); };
   ACT.nearT = (b) => selectTreasure(b.dataset.id);
+  ACT.newMap = () => enterArea();
   if (S.ui === 'treasure' && !findT(S.selT)) S.ui = S.route ? 'ready' : 'plan';
   if (S.ui === 'pool' || S.ui === 'hood' && !S.hood) S.ui = S.route ? 'ready' : 'plan';
   initMap();
@@ -1078,7 +1088,7 @@ function toolMenuHtml() {
   const st = progressStats();
   const notif = 'Notification' in window ? Notification.permission : 'unsupported';
   const alertsOn = S.settings.alerts !== false;
-  const who = SESSION && !SESSION.local ? `Signed in as <b>${esc((S.account && (S.account.name || S.account.username)) || SESSION.user.username)}</b>` : 'On this phone only';
+  const who = `Signed in as <b>${esc((S.account && (S.account.name || S.account.username)) || '')}</b>${SESSION && SESSION.local ? ' · account kept on this phone' : ''}`;
   const item = (act, icon, title, sub, extra = '') => `<button type="button" class="titem" role="menuitem" data-act="${act}">${icon}<span class="grow stack" style="gap:1px;text-align:left"><b>${title}</b>${sub ? `<span class="small">${sub}</span>` : ''}</span>${extra}</button>`;
   return `<div class="tmhead small">${who}</div>
     ${item('tMap', I.mapI, S.hood ? 'Local map' : 'Download local map', S.hood ? `${esc(S.hood.name)} · ${S.treasures.length} treasure route${S.treasures.length === 1 ? '' : 's'}` : '10 × 10 km. Hides treasure routes in your streets.')}
@@ -1087,7 +1097,8 @@ function toolMenuHtml() {
     ${item('tDraw', I.starO, 'Unlocked drawings', `${st.collected} collected · ${unlockedSpecials().length} special${S.treasures.length ? ` · ${S.treasures.filter((t) => S.scores[t.id]).length}/${S.treasures.length} treasures` : ''}`, toolDot() ? '<i class="dot inline" aria-label="New"></i>' : '')}
     ${item('tComm', I.people, 'Community', 'What other walkers unlock')}
     <button type="button" class="titem switchrow" role="menuitemcheckbox" aria-checked="${alertsOn}" data-act="tAlerts">${I.bell}<span class="grow stack" style="gap:1px;text-align:left"><b>Treasure alerts</b><span class="small">${!alertsOn ? 'Off' : notif === 'granted' ? 'On · phone notifications allowed' : notif === 'denied' ? 'On in the app · phone notifications blocked' : 'On in the app · tap to allow phone notifications'}</span></span><span class="knob" aria-hidden="true"></span></button>
-    ${item('tOut', I.out, SESSION && SESSION.local ? 'Sign in with an account' : 'Log out', '')}`;
+    ${item('tOut', I.out, 'Log out', '')}
+    <div class="tmfoot small">Shape Walk ${APP_VERSION} · 10 × 10 km local maps · treasure routes</div>`;
 }
 function openTools() {
   const m = $('#toolMenu'), b = $('#toolBtn'); if (!m) return;
@@ -1128,6 +1139,7 @@ function refreshPoolLine() {
 /** One line in the sheet about treasure routes: being hidden, the nearest one, or where to get them. */
 function poolLineHtml() {
   const j = S.treasureJob;
+  if (S.hood && !S.hood.half) return `<button type="button" class="ready-chip" data-act="newMap"><span class="count">${I.mapI.replace('<svg', '<svg style="width:20px;height:20px"')}</span><span class="grow">Get a new 10 × 10 km local map<span class="small" style="display:block">Yours is a 20 × 20 km map from an older version. The new one hides 20 treasure routes.</span></span>${I.chev}</button>`;
   if (S.hood && j) return `<div class="small row">${I.spin.replace('<svg', '<svg style="width:18px;height:18px;flex:none"')}<span>Hiding treasure routes in your local map… ${j.made} of about ${j.want}</span></div>`;
   const n = nearestTreasure();
   if (n) {
@@ -1862,7 +1874,7 @@ views.login = () => {
     <div class="stack" style="gap:6px">
       <div class="eyebrow">Shape Walk</div>
       <h1 class="xl">${mode === 'signin' ? 'Welcome back' : 'Make your walker account'}</h1>
-      <p class="sub">${mode === 'signin' ? 'Sign in to pick up your walks, calendar and treasures.' : 'Your walks, calendar, treasures and scores are kept with your account, on any phone.'}</p>
+      <p class="sub">${mode === 'signin' ? 'Sign in to open your own map, walks, calendar and treasures.' : 'Your walks, calendar, treasures and scores are kept with your account.'}</p>
     </div>
     <div class="seg" role="tablist" aria-label="Sign in or create an account">
       <button type="button" role="tab" data-act="mode" data-m="signin" aria-pressed="${mode === 'signin'}" aria-selected="${mode === 'signin'}">Sign in</button>
@@ -1879,11 +1891,10 @@ views.login = () => {
       <div class="alert" id="authErr" role="alert" hidden>${I.warn}<span></span></div>
       <button type="submit" class="btn" id="authGo">${mode === 'signin' ? 'Sign in' : 'Create account'}</button>
     </form>
-    <div id="noServer"></div>
+    <div class="small" id="whereKept"></div>
   </div>`;
   const err = (m) => { const a = $('#authErr'); a.hidden = !m; a.querySelector('span').textContent = m || ''; };
   ACT.mode = (b) => { S.loginMode = b.dataset.m; views.login(); };
-  ACT.localOnly = () => { saveSession({ id: 'local', username: 'local', name: 'You' }, null, true); location.hash = 'home'; location.reload(); };
   $('#authForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const u = $('#uname').value.trim().toLowerCase(), p = $('#pw').value;
@@ -1891,20 +1902,19 @@ views.login = () => {
     const btn = $('#authGo'); btn.disabled = true; btn.textContent = mode === 'signin' ? 'Signing in…' : 'Creating…'; err('');
     try {
       const r = mode === 'signin' ? await API.login(u, p) : await API.register(u, p, cleanName($('#dname2') && $('#dname2').value) || u);
-      saveSession(r.user, r.token, false);
+      saveSession(r.user, r.token, r.local);
       location.hash = 'home'; location.reload(); // loads this person's own space on the phone
     } catch (ex) {
       btn.disabled = false; btn.textContent = mode === 'signin' ? 'Sign in' : 'Create account';
-      if (ex.message === 'no-server') showNoServer(); else err(ex.message);
+      err(ex.message);
     }
   });
-  API.probe().then((st) => { if (st === 'no' && current === 'login') showNoServer(); });
+  API.probe().then((st) => {
+    const w = $('#whereKept'); if (!w || current !== 'login') return;
+    w.textContent = st === 'yes' ? 'Accounts are kept on the Shape Walk server (shapewalk.db), so you can sign in on any phone.'
+      : 'Accounts are kept in the app\'s own database on this phone. Passwords are stored only as scrambled hashes.';
+  });
 };
-function showNoServer() {
-  const box = $('#noServer'); if (!box) return;
-  box.innerHTML = `<div class="note">${I.info}<span class="grow">This copy of Shape Walk is running without its account server (server.py), so there's nowhere to keep accounts. You can still use it on this phone.</span></div>
-    <button type="button" class="btn secondary" data-act="localOnly" style="margin-top:8px">Use on this phone only</button>`;
-}
 
 /** At start-up: check the saved session is still good; pull this person's data. */
 function initAccount() {
@@ -1981,7 +1991,7 @@ function shareEvents(ids, rec) {
   for (const ev of evs) API.post({ ...ev, name: S.social.name }).catch(() => {});
 }
 async function logOut() {
-  if (cloudOn()) { await pushMine(true); await API.logout(); }
+  if (cloudOn()) { await pushMine(true).catch(() => {}); await API.logout(); }
   signOutLocal();
   location.hash = 'home'; location.reload();
 }
@@ -1994,9 +2004,17 @@ views.community = () => {
     <div class="stack" style="margin-top:-8px"><h1>Community</h1><p class="sub">Milestones, treasures and special drawings other walkers have found.</p></div>`;
   if (!cloudOn()) {
     app.innerHTML = `<div class="screen roomy">${head}
-      <div class="note">${I.info}<span>You're using Shape Walk on this phone only, so there's no community here. Sign in with an account to join.</span></div>
-      <button type="button" class="btn push" data-act="logOut">Sign in with an account</button></div>`;
-    ACT.logOut = logOut;
+      <div class="card acct"><b>${esc(S.account.name || S.account.username)}</b><span class="small">@${esc(S.account.username)} · account kept on this phone</span></div>
+      <div class="note">${I.info}<span>Seeing other walkers needs Shape Walk to run together with its server (server.py, see DEPLOY.md). Your own walks, calendar and treasures work fully without it.</span></div>
+      <details class="danger"><summary>Delete my account</summary>
+        <p class="small">Removes your account and all its walks, scores and calendar from this phone.</p>
+        <div class="row"><input id="delPw" class="input" type="password" autocomplete="current-password" placeholder="Your password" style="min-height:44px;font-size:15px"><button type="button" class="mini" data-act="delLocal" style="border-color:#B93A0A;color:#B93A0A">Delete</button></div>
+      </details></div>`;
+    ACT.delLocal = async () => {
+      const pw = $('#delPw').value; if (!pw) { toast('Type your password to confirm.'); return; }
+      try { await API.local.remove(S.account.username, pw); signOutLocal(); toast('Account deleted.'); setTimeout(() => { location.hash = 'home'; location.reload(); }, 900); }
+      catch (e) { toast(e.message); }
+    };
     return;
   }
   const tab = S.commTab || 'feed', board = S.boardBy || 'streak';
@@ -2254,7 +2272,13 @@ window.addEventListener('resize', () => {
 });
 window.addEventListener('error', (e) => { console.error(e.error || e.message); });
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {}));
+  // When a new version takes over, reload once so its files are used (never in the middle of a walk).
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloaded || (W && !W.done && !W.sim)) return;
+    reloaded = true; location.reload();
+  });
 }
 // Resume a walk that was interrupted (app closed, phone locked for long).
 const active = LS.get('active', null);

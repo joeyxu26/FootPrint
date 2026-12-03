@@ -29,14 +29,20 @@ python3 server.py
 
 Then open http://localhost:8000. To use it on a phone, put it online with HTTPS (see **DEPLOY.md**); phones only allow GPS and "Add to Home Screen" on https:// sites.
 
-## Accounts
+## Accounts (built in)
 
-- **Sign in or create an account** is the first screen. A username (3–24 letters, numbers, dots, dashes or underscores), a password (8 or more characters) and a display name.
-- Everything personal is kept with the account in `shapewalk.db`: walk log, calendar, milestones, treasure scores, saved walks and sharing settings. Sign in on another phone and it all comes back.
-- On the phone, each account has its own space, so two people can share one phone. The local map is the phone's, so it's shared.
-- Passwords are stored only as salted PBKDF2 hashes (240,000 rounds). Sign-in tokens are stored only as hashes. After 10 wrong passwords, a username is locked for 10 minutes.
-- **Delete my account** (in Community) asks for the password and removes the account and everything stored with it.
-- **No server?** If the files are hosted somewhere that can't run Python, the sign-in screen offers **Use on this phone only**. Everything works except accounts and the community.
+- **Sign in or Create account** is the first screen. Each person signs in to their own map screen, walks, calendar, scores and milestones.
+- **Where accounts live:**
+  - **Any host (Netlify, GitHub Pages…):** registrations are kept in the app's own database on the phone (IndexedDB `shapewalk-accounts`). Several people can each have an account on one phone, and nothing extra needs setting up.
+  - **Hosted with `server.py`:** accounts are kept in `shapewalk.db` on the server instead. You can then sign in on any phone and get your data back, and the Community works.
+- The sign-in screen says which one is in use.
+- Passwords are stored only as salted PBKDF2 hashes. After 10 wrong passwords, a username is locked for 10 minutes.
+- **Delete my account** (in Community) asks for the password and removes the account and its data.
+- The downloaded local map belongs to the phone, so everyone signed in on it shares it. Scores and calendars stay separate.
+
+## Updating
+
+From v7 on, the app always loads fresh files when there's a connection, so a new upload shows the next time it's opened. The version is at the bottom of the toolkit. Going from an older copy to v7 the first time can take **two reloads** (or closing and reopening the pinned app twice), because the old version cached its files.
 
 ## The toolkit
 
@@ -54,7 +60,7 @@ The toolkit button at the top right of the map holds everything except walking:
 
 ## Treasure routes
 
-- **Hiding them:** after a local map is downloaded, the background worker splits it into cells about 2 km across and fits a picture (a 3–6 km loop) to the streets in each. It keeps only good fits: at least 60% shape match, length within 20%, and little doubling back. Starts are at least 900 m apart. That's up to 14 per map, plus one for each special drawing you've unlocked. They're saved on the phone with the map.
+- **Hiding them:** after a local map is downloaded, the background worker splits it into cells about 2 km across and fits a picture (a 3–6 km loop) to the streets in each. It keeps only good fits: at least 60% shape match, length within 20%, and little doubling back. Starts are at least 900 m apart. That's up to 20 per map, plus one for each special drawing you've unlocked. They're saved on the phone with the map.
 - **Pins:** an orange **?** is a route you haven't found yet. A dark pin with a gold star is one you've completed. Tap a pin for its length, time and your best score. The sheet also shows the nearest treasure.
 - **Alerts:** within 300 m of a treasure route's start, you get a message, at most once every 6 hours per treasure. If you've allowed notifications, it's also a phone notification; tapping it opens that treasure.
 - **Walking one:** the arrow first leads you to the pin. The clock starts there, and the route always starts and ends at the pin.
@@ -97,7 +103,7 @@ Switch on **Share my achievements** in Community. Other walkers then see your di
 - **Screen on:** the screen stays on while you walk, because phones pause GPS for web apps when the screen sleeps.
 - **Alerts and the closed app:** a web app can't follow your location while it's closed, so treasure alerts come while Shape Walk is open (also in the background on Android, while the page is still running).
 - **Compass (iPhone):** tap **Use the compass for the arrow** once at the start of a walk.
-- **Older local maps:** a 20 × 20 km map saved by an earlier version still works. Move it to get a 10 × 10 km map with treasure routes spread over it.
+- **Older local maps:** if you saved a 20 × 20 km map with an earlier version, the map screen asks you to download a new 10 × 10 km one, which is where treasure routes are hidden.
 - **If the map can't load:** the app switches to its own drawn street grid. Treasure routes are still listed in **Unlocked drawings**.
 
 ## Scoring stars

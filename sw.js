@@ -1,6 +1,6 @@
 /* Shape Walk service worker: keeps the app and its fonts on the phone so a planned walk opens without signal.
-   Street data and place search always go to the network. Bump VERSION whenever you change a file. */
-const VERSION = 'shapewalk-v6';
+   App files come from the network whenever there's signal, so updates show at once. Bump VERSION when you change a file. */
+const VERSION = 'shapewalk-v7';
 const FONTS = 'shapewalk-libs';
 const SHELL = [
   './',
@@ -19,7 +19,7 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -38,18 +38,20 @@ self.addEventListener('fetch', (e) => {
   // Your account (server.py) always goes to the network, never the cache.
   if (url.origin === self.location.origin && url.pathname.includes('/api/')) return;
 
-  // App files: answer from the cache at once, refresh it in the background.
+  // App files: always try the network first, so a new version shows up straight away.
+  // The cache is only the fallback for when there's no signal.
   if (url.origin === self.location.origin) {
     e.respondWith((async () => {
       const cache = await caches.open(VERSION);
       const key = req.mode === 'navigate' ? './index.html' : req;
-      const hit = await cache.match(key, { ignoreSearch: true });
-      const net = fetch(req).then((res) => {
+      try {
+        const res = await fetch(req, { cache: 'no-cache' });
         if (res && res.ok && res.type === 'basic') cache.put(key, res.clone());
         return res;
-      }).catch(() => null);
-      e.waitUntil(net);
-      return hit || (await net) || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+      } catch {
+        const hit = await cache.match(key, { ignoreSearch: true });
+        return hit || new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+      }
     })());
     return;
   }

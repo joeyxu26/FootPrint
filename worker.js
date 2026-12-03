@@ -258,9 +258,10 @@ async function loadHood() {
   const P = proj(rec.meta.center[0], rec.meta.center[1]);
   hood = { meta: rec.meta, P, g: graphFromArrays(rec) };
   post({ type: 'hoodReady', meta: rec.meta });
+  if (!rec.meta.half) return; // a 20 × 20 km map from an older version: the app asks for a new 10 × 10 km one
   const t = await idbGet('treasures');
-  if (t && t.created === rec.meta.created && t.list.length) post({ type: 'treasures', list: t.list, done: t.done !== false });
-  if (!t || t.created !== rec.meta.created || t.done === false) makeTreasures({ specials: [] });
+  if (t && t.created === rec.meta.created && t.list.length) post({ type: 'treasures', list: t.list, done: t.done !== false && (t.v || 1) >= 2 });
+  if (!t || t.created !== rec.meta.created || t.done === false || (t.v || 1) < 2) makeTreasures({ specials: [] });
 }
 
 async function download(m) {
@@ -412,7 +413,7 @@ async function makeTreasures(m) {
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) cells.push([-half + (i + 0.5) * (2 * half / n), -half + (j + 0.5) * (2 * half / n)]);
   // shuffle so treasures appear all over the map, not row by row
   for (let i = cells.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
-  const want = Math.min(cells.length, m.want || 14);
+  const want = Math.min(cells.length, m.want || 20);
   const names = TREASURE_SHAPES.filter((x) => SHAPES[x]);
   const specials = (m.specials || []).filter((x) => SPECIAL_SHAPES[x] && !have.has(x));
   const far = (x, y) => list.every((t) => Math.hypot(t.x - x, t.y - y) > 900);
@@ -449,11 +450,11 @@ async function makeTreasures(m) {
     }
     if (!got) continue;
     list.push(got); have.add(name);
-    await idbSet('treasures', { created, list, done: false });
+    await idbSet('treasures', { created, list, done: false, v: 2 });
     post({ type: 'treasure', t: got, made: list.length, want: want + specials.length });
   }
   if (token !== treasureToken) return;
-  await idbSet('treasures', { created, list, done: true });
+  await idbSet('treasures', { created, list, done: true, v: 2 });
   post({ type: 'treasuresDone', count: list.length });
 }
 
